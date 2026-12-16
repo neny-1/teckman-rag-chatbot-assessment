@@ -1,0 +1,123 @@
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+import unittest
+
+from bson.objectid import ObjectId
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.core.dependencies import get_project_repository, get_rag_service
+from app.core.enums import ResponseSignal
+from app.main import app
+from app.repositories.schemas import Project, RetrievedDocument
+
+
+@asynccontextmanager
+async def _noop_lifespan(_app):
+    yield
+
+
+class _FakeProjectRepository:
+    async def get_project_or_create_one(self, project_id: str):
+        return Project(id=ObjectId(), project_id=project_id)
+
+
+class _FakeRAGService:
+    def __init__(self, search_results=None, answer_payload=None):
+        self._search_results = search_results
+        self._answer_payload = answer_payload
+
+    def search_vector_db_collection(self, project, query: str, limit: int = 5):
+        return self._search_results
+
+    def answer_question(self, project, query: str, limit: int = 10, conversation_history=None):
+        return self._answer_payload
+
+
+class APIRoutesTests(unittest.TestCase):
+    def setUp(self):
+        self._orig_lifespan = app.router.lifespan_context
+        app.router.lifespan_context = _noop_lifespan
+        app.dependency_overrides.clear()
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+        app.router.lifespan_context = self._orig_lifespan
+
+    def test_registered_api_routes_exclude_legacy_test_endpoint(self):
+        paths = {route.path for route in app.routes}
+        for expected in (
+            "/api/",
+            "/api/upload/{project_id}",
+            "/api/process/{project_id}",
+            "/api/store/{project_id}",
+            "/api/info/{project_id}",
+            "/api/search/{project_id}",
+            "/api/answer/{project_id}",
+        ):
+            self.assertIn(expected, paths)
+        self.assertNotIn("/api/test/{file_id}", paths)
+
+    def test_welcome_endpoint_uses_settings_dependency(self):
+        from app.core.config import get_settings
+
+        app.dependency_overrides[get_settings] = lambda: Settings(
+            APP_NAME="Test RAG App",
+            APP_VERSION="9.9.9",
+        )
+        with TestClient(app) as client:
+            response = client.get("/api/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"app name :": "Test RAG App", "app version :": "9.9.9"},
+        )
+
+    def test_answer_endpoint_formats_citations_and_answer(self):
+        docs = [
+            RetrievedDocument(
+                text="Evidence snippet",
+                score=0.91234,
+                metadata={"source": "C:\\files\\manual.pdf", "page": 2},
+            )
+        ]
+        fake_rag = _FakeRAGService(
+            answer_payload=("Grounded reply", "prompt", [], docs),
+        )
+        app.dependency_overrides[get_project_repository] = lambda: _FakeProjectRepository()
+        app.dependency_overrides[get_rag_service] = lambda: fake_rag
+
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/answer/demo1",
+                json={"query": "What is inside?", "limit": 5, "conversation_history": []},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["Signal"], ResponseSignal.ANSWER_GENERATION_SUCCESS.value)
+        self.assertEqual(body["answer"], "Grounded reply")
+        self.assertEqual(
+            body["sources"],
+            [{"label": "S1", "source": "manual.pdf", "page": 3, "score": 0.9123}],
+        )
+
+    def test_search_endpoint_handles_empty_results(self):
+        app.dependency_overrides[get_project_repository] = lambda: _FakeProjectRepository()
+        app.dependency_overrides[get_rag_service] = lambda: _FakeRAGService(search_results=[])
+
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/search/demo1",
+                json={"query": "Missing topic", "limit": 3},
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["Signal"],
+            ResponseSignal.VECTOR_SEARCH_FAILED.value,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

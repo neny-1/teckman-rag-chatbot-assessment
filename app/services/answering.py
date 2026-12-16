@@ -29,7 +29,12 @@ class AnsweringService:
             key=lambda document: document.score,
             reverse=True,
         )
-        if sorted_documents[0].score < self.settings.RAG_MIN_RELEVANCE_SCORE:
+        relevant_documents = [
+            document
+            for document in sorted_documents
+            if document.score >= self.settings.RAG_MIN_RELEVANCE_SCORE
+        ]
+        if not relevant_documents:
             return no_answer, None, [], []
 
         system_prompt = self.template_parser.get_template(
@@ -47,7 +52,7 @@ class AnsweringService:
                     "page": self._display_page(document.metadata),
                 },
             )
-            for index, document in enumerate(sorted_documents)
+            for index, document in enumerate(relevant_documents)
         )
         footer_prompt = self.template_parser.get_template(
             "rag",
@@ -80,4 +85,4 @@ class AnsweringService:
             max_output_tokens=self.settings.GENERATION_DEFAULT_OUTPUT_TOKENS,
             temperature=self.settings.GENERATION_DEFAULT_TEMPERATURE,
         )
-        return answer, full_prompt, chat_history, sorted_documents
+        return answer, full_prompt, chat_history, relevant_documents

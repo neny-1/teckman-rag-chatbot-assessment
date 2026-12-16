@@ -12,10 +12,12 @@ class VectorIndexingService:
     def collection_name(project_id: str) -> str:
         return f"collection_{project_id}".strip()
 
-    def index_chunks(self, project, chunks_ids, data_chunks, do_reset: bool = False) -> bool:
-        collection_name = self.collection_name(project.project_id)
-        texts = [chunk.chunk_text for chunk in data_chunks]
-        metadata = [chunk.chunk_metadata for chunk in data_chunks]
+    def _embed_batch(self, texts: list[str]) -> list | None:
+        if hasattr(self.embedding_client, "embed_texts"):
+            return self.embedding_client.embed_texts(
+                texts=texts,
+                document_type=DocumentTypeEnum.DOCUMENT.value,
+            )
 
         vectors = []
         for text in texts:
@@ -24,8 +26,28 @@ class VectorIndexingService:
                 document_type=DocumentTypeEnum.DOCUMENT.value,
             )
             if not vector:
-                return False
+                return None
             vectors.append(vector)
+        return vectors
+
+    def index_chunks(
+        self,
+        project,
+        chunks_ids,
+        data_chunks,
+        do_reset: bool = False,
+        batch_size: int = 50,
+    ) -> bool:
+        collection_name = self.collection_name(project.project_id)
+        texts = [chunk.chunk_text for chunk in data_chunks]
+        metadata = [chunk.chunk_metadata for chunk in data_chunks]
+
+        vectors = []
+        for start in range(0, len(texts), batch_size):
+            batch_vectors = self._embed_batch(texts[start : start + batch_size])
+            if not batch_vectors or len(batch_vectors) != len(texts[start : start + batch_size]):
+                return False
+            vectors.extend(batch_vectors)
 
         self.vectordb_client.create_collection(
             collection_name=collection_name,

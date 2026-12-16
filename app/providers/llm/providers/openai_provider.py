@@ -72,8 +72,11 @@ class OpenAIProvider(LLMInterface):
         return response.choices[0].message.content
 
     
-    def embed_text(self, text: str, document_type: str = None):
-        
+    def embed_texts(self, texts: list[str], document_type: str = None):
+        """Embed a batch of texts in a single API call while preserving order."""
+        if not texts:
+            return []
+
         if not self.client:
             self.logger.error("OpenAI client was not set")
             return None
@@ -81,17 +84,30 @@ class OpenAIProvider(LLMInterface):
         if not self.embedding_model_id:
             self.logger.error("Embedding model for OpenAI was not set")
             return None
-        
+
+        processed_inputs = [self.process_text(text) for text in texts]
         response = self.client.embeddings.create(
-            model = self.embedding_model_id,
-            input = self.process_text(text),
+            model=self.embedding_model_id,
+            input=processed_inputs,
         )
 
-        if not response or not response.data or len(response.data) == 0 or not response.data[0].embedding:
-            self.logger.error("Error while embedding text with OpenAI")
+        if not response or not response.data or len(response.data) != len(processed_inputs):
+            self.logger.error("Error while embedding text batch with OpenAI")
             return None
 
-        return response.data[0].embedding
+        ordered_items = sorted(response.data, key=lambda item: getattr(item, "index", 0))
+        vectors = [item.embedding for item in ordered_items]
+        if any(not vector for vector in vectors):
+            self.logger.error("Received empty embedding in OpenAI batch response")
+            return None
+
+        return vectors
+
+    def embed_text(self, text: str, document_type: str = None):
+        vectors = self.embed_texts([text], document_type=document_type)
+        if not vectors:
+            return None
+        return vectors[0]
 
     def construct_prompt(self, prompt: str, role: str):
         return {

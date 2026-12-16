@@ -27,16 +27,35 @@ flowchart LR
 | `frontend/` | React source and Vite configuration |
 | `app/static/` | Generated frontend build; do not edit by hand |
 | `data/` | Local uploads and Qdrant data; ignored by Git |
-| `tests/` | Automated tests (to be added) |
+| `tests/` | Unit and API tests (`unittest` / `pytest`) |
 
 ## Requirements
 
-- Python 3.10 or newer
+- Python 3.10–3.12 (recommended; `uv` can manage Python 3.10 automatically)
 - Node.js 18 or newer and npm (needed to build or develop the React UI)
-- MongoDB running locally, or Docker Desktop if you choose the optional Compose setup
+- MongoDB running locally
 - An LLM provider API key and a model available to that account
 
-Qdrant runs locally in embedded mode. It does not need a separate server or Docker container. The sample embedding model is `text-embedding-3-small` with 1536 dimensions; keep the configured model and dimension in sync if you change it.
+Qdrant runs in embedded local mode inside the Python app. The sample embedding model is `text-embedding-3-small` with 1536 dimensions; keep the configured model and dimension in sync if you change it.
+
+## How the old Mini-QA-App folders map to this project
+
+The old MVC-style names were reorganized by responsibility. The code was not removed just because its old folder names disappeared.
+
+| Old project | New location | What changed |
+| --- | --- | --- |
+| `src/controllers/BaseController.py` | `app/main.py`, `app/api/routes/base.py` | Application startup and HTTP endpoints are separated. |
+| `src/controllers/DataController.py` | `app/api/routes/data.py`, `app/services/files.py` | Routes handle HTTP; file operations live in services. |
+| `src/controllers/ProcessController.py` | `app/api/routes/data.py`, `app/services/ingestion.py` | Ingestion and chunking are handled by a focused service. |
+| `src/controllers/ProjectController.py` | `app/services/projects.py`, `app/repositories/mongo/projects.py` | Project rules are separate from MongoDB queries. |
+| `src/controllers/NLPController.py` | `app/api/routes/nlp.py`, `app/services/rag.py`, `app/services/retrieval.py`, `app/services/answering.py` | The route validates the request; RAG, search, and answer generation have separate jobs. |
+| `src/models/AssetModel.py`, `BaseDataModel.py`, `ChunkModel.py`, `ProjectModel.py` | `app/repositories/schemas/`, `app/repositories/mongo/` | Data shapes and database access are separated. For example, `ChunkModel.py` maps to `schemas/data_chunks.py` and `mongo/chunks.py`. |
+| `src/models/enums/` | `app/core/enums/` and provider-specific `enums.py` files | Shared app values and provider values live near the code that uses them. |
+| `src/stores/llm/` | `app/providers/llm/` | LLM interfaces, provider implementations, and factory. |
+| `src/stores/vectordb/` | `app/providers/vector_db/` | Vector database interface, Qdrant implementation, and factory. |
+| No React source in the old layout | `frontend/`; generated files in `app/static/` | Vite builds React; FastAPI serves that build in the combined app. |
+
+The request flow is now `React UI → API route → service → repository/provider`. `backend/` is not a source-code layer in this version; the local Python environment belongs at the repository root as `.venv/` and is excluded from Git.
 
 ## Run locally on Windows
 
@@ -44,17 +63,7 @@ Run commands from the repository root unless a step says otherwise.
 
 ### 1. Start MongoDB
 
-Choose one option:
-
-**Install MongoDB Community Server locally.** Start the MongoDB Windows service and use the default connection URL in `.env` (`mongodb://localhost:27017`).
-
-**Or use Docker Compose (optional):**
-
-```powershell
-docker compose up -d
-```
-
-Docker is only used here to run MongoDB. The Python app itself runs directly on your computer.
+Install MongoDB Community Server locally and start its Windows service. Set `MONGODB_URL` in `.env` to the local connection URL, usually `mongodb://localhost:27017`. Docker is not required.
 
 ### 2. Configure Python and environment variables
 
@@ -62,8 +71,12 @@ Docker is only used here to run MongoDB. The Python app itself runs directly on 
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
+
+*(If your default `python` is 3.13/3.14, create the environment with Python 3.10 using `uv venv .venv --python 3.10`, then activate it and run `uv pip install -r requirements.txt`.)*
+
+If `.env` already exists, edit it in place; do not overwrite existing settings with the example file.
 
 Edit the root `.env` and set at least:
 
@@ -106,7 +119,7 @@ Open the Vite URL, usually [http://localhost:5173](http://localhost:5173). Vite 
 
 ## Demo flow
 
-1. Upload a text-based PDF or `.txt` file. The Arabic Teckman knowledge reference is [`output/pdf/teckman_company_knowledge_ar.pdf`](output/pdf/teckman_company_knowledge_ar.pdf).
+1. Upload a text-based PDF or `.txt` file. The Arabic Teckman knowledge reference is [`docs/teckman_company_knowledge_ar.pdf`](docs/teckman_company_knowledge_ar.pdf).
 2. Process it to extract text and create overlapping chunks.
 3. Index the chunks in Qdrant.
 4. Ask a question supported by the document and inspect the cited source and page.

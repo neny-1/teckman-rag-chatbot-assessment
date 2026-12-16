@@ -1,5 +1,10 @@
-from fastapi import APIRouter,Request,status
+from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
+from app.core.dependencies import (
+    get_chunk_repository,
+    get_project_repository,
+    get_rag_service,
+)
 from app.core.enums import ResponseSignal
 from app.api.schemas.nlp import PushRequest, SearchRequest
 from app.repositories.mongo import ChunkRepository, ProjectRepository
@@ -11,11 +16,13 @@ logger = logging.getLogger('uvicorn.error')
 nlp_router = APIRouter()
 
 @nlp_router.post("/store/{project_id}") # endpoint
-async def index_project(request:Request,project_id:str,push_request:PushRequest):
-
-    project_repository = await ProjectRepository.create_instance(db_client=request.app.db_client)
-    chunk_repository = await ChunkRepository.create_instance(db_client=request.app.db_client)
-
+async def index_project(
+    project_id: str,
+    push_request: PushRequest,
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    chunk_repository: ChunkRepository = Depends(get_chunk_repository),
+    rag_service: RAGService = Depends(get_rag_service),
+):
     project = await project_repository.get_project_or_create_one(project_id=project_id)
 
     if not project:
@@ -24,13 +31,6 @@ async def index_project(request:Request,project_id:str,push_request:PushRequest)
             content={
                 "Signal":ResponseSignal.PROJECT_NOT_FOUND.value
             })
-    
-    rag_service = RAGService(
-        vectordb_client=request.app.vectordb_client,
-        generation_client=request.app.generation_client,
-        embedding_client=request.app.embedding_client,
-        template_parser=request.app.template_parser
-    )
 
     has_records = True
     page_no = 1
@@ -78,10 +78,11 @@ async def index_project(request:Request,project_id:str,push_request:PushRequest)
         })
 
 @nlp_router.get("/info/{project_id}") # endpoint
-async def get_project_index_info(request:Request,project_id:str):
-
-    project_repository = await ProjectRepository.create_instance(db_client=request.app.db_client)
-
+async def get_project_index_info(
+    project_id: str,
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    rag_service: RAGService = Depends(get_rag_service),
+):
     project = await project_repository.get_project_or_create_one(project_id=project_id)
 
     if not project:
@@ -90,13 +91,6 @@ async def get_project_index_info(request:Request,project_id:str):
             content={
                 "Signal":ResponseSignal.PROJECT_NOT_FOUND.value
             })
-    
-    rag_service = RAGService(
-        vectordb_client=request.app.vectordb_client,
-        generation_client=request.app.generation_client,
-        embedding_client=request.app.embedding_client,
-        template_parser=request.app.template_parser
-    )
 
     collection_info = rag_service.get_vector_db_collection_info(project=project)
 
@@ -107,10 +101,12 @@ async def get_project_index_info(request:Request,project_id:str):
         })
 
 @nlp_router.post("/search/{project_id}") # endpoint
-async def search_project(request:Request,project_id:str,search_request:SearchRequest):
-
-    project_repository = await ProjectRepository.create_instance(db_client=request.app.db_client)
-
+async def search_project(
+    project_id: str,
+    search_request: SearchRequest,
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    rag_service: RAGService = Depends(get_rag_service),
+):
     project = await project_repository.get_project_or_create_one(project_id=project_id)
 
     if not project:
@@ -119,13 +115,6 @@ async def search_project(request:Request,project_id:str,search_request:SearchReq
             content={
                 "Signal":ResponseSignal.PROJECT_NOT_FOUND.value
             })
-    
-    rag_service = RAGService(
-        vectordb_client=request.app.vectordb_client,
-        generation_client=request.app.generation_client,
-        embedding_client=request.app.embedding_client,
-        template_parser=request.app.template_parser
-    )
 
     search_results = rag_service.search_vector_db_collection(
         project=project,
@@ -146,10 +135,12 @@ async def search_project(request:Request,project_id:str,search_request:SearchReq
         })
     
 @nlp_router.post("/answer/{project_id}") # endpoint
-async def search_project(request:Request,project_id:str,search_request:SearchRequest):
-
-    project_repository = await ProjectRepository.create_instance(db_client=request.app.db_client)
-
+async def answer_project(
+    project_id: str,
+    search_request: SearchRequest,
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    rag_service: RAGService = Depends(get_rag_service),
+):
     project = await project_repository.get_project_or_create_one(project_id=project_id)
 
     if not project:
@@ -158,13 +149,6 @@ async def search_project(request:Request,project_id:str,search_request:SearchReq
             content={
                 "Signal":ResponseSignal.PROJECT_NOT_FOUND.value
             })
-    
-    rag_service = RAGService(
-        vectordb_client=request.app.vectordb_client,
-        generation_client=request.app.generation_client,
-        embedding_client=request.app.embedding_client,
-        template_parser=request.app.template_parser
-    )
 
     answer,full_prompt,chat_history,documents_with_scores = rag_service.answer_question(
         project=project,

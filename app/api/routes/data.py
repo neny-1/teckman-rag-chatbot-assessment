@@ -1,10 +1,16 @@
-from fastapi import APIRouter,Depends,UploadFile,status,Request,File
+from fastapi import APIRouter, Depends, UploadFile, status
 from fastapi.responses import JSONResponse
 from app.core.enums import ResponseSignal, AssetTypeEnum
 import aiofiles  
 import os
 import logging
 from app.core.config import get_settings, Settings
+from app.core.dependencies import (
+    get_asset_repository,
+    get_chunk_repository,
+    get_file_service,
+    get_project_repository,
+)
 from app.services.files import FileService
 from app.services.ingestion import DocumentIngestionService
 from app.api.schemas.process_request import ProcessRequest
@@ -15,14 +21,15 @@ logger: logging.Logger = logging.getLogger('uvicorn.error')
 
 data_router = APIRouter()
 
-# Reuse stateless file validation and path helpers for each request.
-file_service = FileService()
-
 @data_router.post("/upload/{project_id}") # endpoint
-async def upload_data(request:Request,project_id:str,file:UploadFile,app_settings:Settings =Depends(get_settings)):
-    
-    project_repository = await ProjectRepository.create_instance(db_client=request.app.db_client)
-
+async def upload_data(
+    project_id: str,
+    file: UploadFile,
+    app_settings: Settings = Depends(get_settings),
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    asset_repository: AssetRepository = Depends(get_asset_repository),
+    file_service: FileService = Depends(get_file_service),
+):
     project = await project_repository.get_project_or_create_one(project_id=project_id)
 
     # validate the uploaded file 
@@ -57,10 +64,6 @@ async def upload_data(request:Request,project_id:str,file:UploadFile,app_setting
         )
 
     # store the assets into the database
-    asset_repository = await AssetRepository.create_instance(
-        db_client=request.app.db_client
-    )
-
     asset_resource = Asset(
         asset_project_id=project.id,
         asset_type=AssetTypeEnum.FILE.value,
@@ -78,23 +81,21 @@ async def upload_data(request:Request,project_id:str,file:UploadFile,app_setting
 
 # new endpoint
 @data_router.post("/process/{project_id}")
-async def process_endpoint(request: Request, project_id: str, process_request: ProcessRequest):
+async def process_endpoint(
+    project_id: str,
+    process_request: ProcessRequest,
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    asset_repository: AssetRepository = Depends(get_asset_repository),
+    chunk_repository: ChunkRepository = Depends(get_chunk_repository),
+):
 
     chunk_size = process_request.chunk_size
     overlap_size = process_request.overlap_size
     do_reset = process_request.do_reset
 
-    project_repository = await ProjectRepository.create_instance(
-        db_client=request.app.db_client
-    )
-
     project = await project_repository.get_project_or_create_one(
         project_id=project_id
     )
-
-    asset_repository = await AssetRepository.create_instance(
-            db_client=request.app.db_client
-        )
 
     project_files_ids = {}
     if process_request.file_id:
@@ -139,10 +140,6 @@ async def process_endpoint(request: Request, project_id: str, process_request: P
 
     no_records = 0
     no_files = 0
-
-    chunk_repository = await ChunkRepository.create_instance(
-                        db_client=request.app.db_client
-                    )
 
     if do_reset == 1:
         _ = await chunk_repository.delete_chunks_by_project_id(
@@ -197,8 +194,4 @@ async def process_endpoint(request: Request, project_id: str, process_request: P
             "processed_files": no_files
         }
     )
-# tast function for test 
-@data_router.post("/test/{file_id}")
-async def create_upload_file(file: UploadFile=File(...)):
-    return {"filename": file.filename}
   
