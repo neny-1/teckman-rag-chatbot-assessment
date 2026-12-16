@@ -1,0 +1,42 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Python environments, caches, and build artifacts
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage.xml
+htmlcov/
+
+# Frontend dependencies and generated bundles
+node_modules/
+dist/
+.next/
+.vite/
+app/static/*
+!app/static/.gitkeep
+
+# Local documents and databases
+data/*
+!data/.gitkeep
+tmp/
+*.sqlite
+*.sqlite3
+qdrant_storage/
+**/qdrant_db/
+
+# Logs and operating system files
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1 @@
+"""Arabic prompt templates."""

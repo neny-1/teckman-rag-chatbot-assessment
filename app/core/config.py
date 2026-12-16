@@ -1,0 +1,49 @@
+from pathlib import Path
+from typing import List, Optional
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=Path(__file__).resolve().parents[2] / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    APP_NAME: str = "Teckman RAG Chatbot"
+    APP_VERSION: str = "1.0.0"
+    FRONTEND_ORIGINS: List[str] = ["http://localhost:5173"]
+
+    FILE_ALLOWED_TYPE: List[str] = ["application/pdf", "text/plain"]
+    FILE_MAX_SIZE: int = 20
+    FILE_DEFAULT_CHUNK_SIZE: int = 1024 * 1024
+
+    MONGODB_URL: str = "mongodb://localhost:27017"
+    MONGODB_DATABASE: str = "teckman_rag_chatbot"
+
+    OPENAI_API_KEY: Optional[str] = None
+    OPENAI_API_URL: Optional[str] = None
+    COHERE_API_KEY: Optional[str] = None
+
+    GENERATION_BACKEND: str = "OPENAI"
+    EMBEDDING_BACKEND: str = "OPENAI"
+    GENERATION_MODEL_ID: Optional[str] = None
+    EMBEDDING_MODEL_ID: str = "text-embedding-3-small"
+    EMBEDDING_MODEL_SIZE: int = 1536
+
+    INPUT_DEFAULT_MAX_CHARACTERS: int = 8000
+    GENERATION_DEFAULT_OUTPUT_TOKENS: int = 700
+    GENERATION_DEFAULT_TEMPERATURE: float = 0.1
+    RAG_MIN_RELEVANCE_SCORE: float = 0.25
+
+    VECTOR_DB_BACKEND: str = "QDRANT"
+    VECTOR_DB_PATH: str = "qdrant_db"
+    VECTOR_DB_DISTANCE_METHOD: str = "cosine"
+
+    DEFAULT_LANG: str = "en"
+    PRIMARY_LANG: str = "ar"
+
+
+def get_settings() -> Settings:
+    return Settings()

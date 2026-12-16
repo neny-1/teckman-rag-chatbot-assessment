@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>مرجع معرفة تيكمان للمعدات الثقيلة</title>
+  <style>
+    :root { --navy:#101d3a; --orange:#e97935; --ink:#26354c; --muted:#65738a; --line:#dce2e9; --paper:#fff; --wash:#f5f7f9; --pale:#fff5ed; --green:#26734c; }
+    @page {
+      size: A4;
+      margin: 18mm 16mm 20mm;
+      @top-right { content: "TECKMAN  |  مرجع معرفة المساعد الذكي"; color: #66748a; font-size: 8pt; font-family: Tahoma, sans-serif; }
+      @top-left { content: "نسخة تجريبية 1.0"; color: #66748a; font-size: 8pt; font-family: Tahoma, sans-serif; }
+      @bottom-right { content: counter(page) " / " counter(pages); direction: ltr; unicode-bidi: isolate; color: #66748a; font-size: 8pt; font-family: Arial, sans-serif; }
+      @bottom-left { content: "مراجعة المصادر: 16 ديسمبر 2026"; color: #66748a; font-size: 8pt; font-family: Tahoma, sans-serif; }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; color:var(--ink); background:var(--paper); font: 10.5pt/1.75 Tahoma, Arial, sans-serif; direction:rtl; }
+    h1,h2,h3,p { margin-top:0; }
+    h1,h2,h3 { color:var(--navy); line-height:1.35; }
+    h1 { font-size:29pt; margin-bottom:10mm; }
+    h2 { font-size:19pt; margin:0 0 5mm; padding-bottom:3mm; border-bottom:2px solid var(--orange); }
+    h3 { font-size:13pt; margin:6mm 0 2mm; }
+    p { margin:0 0 3.2mm; }
+    a { color:#b64c17; text-decoration:none; }
+    .cover { min-height:255mm; display:flex; flex-direction:column; justify-content:space-between; padding:12mm 4mm 6mm; page-break-after:always; }
+    .cover-brand { display:flex; align-items:center; gap:8mm; }
+    .cover-brand img { width:82mm; height:auto; object-fit:contain; }
+    .cover-brand span { color:var(--muted); font-size:10pt; font-weight:bold; letter-spacing:.12em; }
+    .cover-main { margin-top:22mm; }
+    .overline { color:var(--orange); font-weight:bold; letter-spacing:.08em; font-size:9pt; margin-bottom:5mm; }
+    .cover h1 span { color:var(--orange); }
+    .cover-lead { max-width:145mm; color:#4b5b72; font-size:13pt; line-height:1.85; }
+    .cover-card { background:var(--navy); color:#fff; border-radius:5mm; padding:8mm; margin-top:14mm; }
+    .cover-card h2 { color:#fff; border:0; font-size:14pt; margin:0 0 3mm; padding:0; }
+    .cover-card p { color:#e4e9f1; margin:0; }
+    .cover-meta { border-top:1px solid var(--line); padding-top:5mm; color:var(--muted); font-size:9pt; display:flex; justify-content:space-between; gap:8mm; }
+    .chapter { margin-bottom:8mm; }
+    .chapter-header { page-break-inside:avoid; break-inside:avoid; margin-bottom:3mm; }
+    .chapter-header h2 { margin-bottom:3mm; }
+    h2, h3, .callout, .faq { page-break-inside:avoid; break-inside:avoid; }
+    .chapter-kicker, h2, h3 { page-break-after:avoid; break-after:avoid; }
+    .sources-chapter { page-break-before:always; break-before:page; }
+    .chapter-kicker { color:var(--orange); font-size:9pt; font-weight:bold; margin-bottom:2mm; }
+    .lead { color:#4c5b70; font-size:11.5pt; }
+    .callout { background:var(--pale); border-right:4px solid var(--orange); border-radius:2mm; padding:4mm 5mm; margin:4mm 0; }
+    .callout strong { color:var(--navy); }
+    .callout.green { background:#eff8f2; border-color:#47a36e; }
+    .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:3mm; margin:5mm 0; }
+    .stat { background:var(--wash); border:1px solid var(--line); border-radius:3mm; padding:4mm; text-align:center; page-break-inside:avoid; }
+    .stat strong { display:block; color:var(--orange); font-size:18pt; line-height:1.2; }
+    .stat span { display:block; color:var(--muted); font-size:8.5pt; margin-top:2mm; }
+    table { width:100%; border-collapse:collapse; margin:4mm 0 6mm; font-size:9.2pt; page-break-inside:auto; }
+    thead { display:table-header-group; }
+    tr { page-break-inside:avoid; }
+    th { background:var(--navy); color:#fff; text-align:right; padding:2.7mm; font-size:9pt; }
+    td { border-bottom:1px solid var(--line); padding:2.7mm; vertical-align:top; }
+    tbody tr:nth-child(even) td { background:#f8f9fb; }
+    .latin { direction:ltr; unicode-bidi:embed; display:inline-block; font-family:Arial,sans-serif; }
+    .number { direction:ltr; unicode-bidi:embed; display:inline-block; }
+    .small { font-size:8.4pt; color:var(--muted); }
+    .source-mark { color:#b84e18; font-size:8.5pt; font-weight:bold; white-space:nowrap; }
+    .checklist { margin:2mm 0 5mm; padding:0 6mm 0 0; }
+    .checklist li { margin-bottom:2mm; }
+    .faq { border:1px solid var(--line); border-radius:3mm; padding:4mm; margin:3mm 0; page-break-inside:avoid; }
+    .faq strong { color:var(--navy); display:block; margin-bottom:1mm; }
+    .faq p { margin:0; }
+    .sources { font-size:8.1pt; }
+    .sources li { margin-bottom:2.5mm; overflow-wrap:anywhere; }
+    .url { direction:ltr; unicode-bidi:embed; display:block; color:#5d6b7e; font:8pt Arial,sans-serif; }
+    .footnote { color:var(--muted); font-size:8.5pt; }
+    @media screen { body { max-width:210mm; margin:0 auto; padding:18mm 16mm 20mm; } .cover { min-height:260mm; } }
+  </style>
+</head>
+<body>
+  <header class="cover">
+    <div class="cover-brand">
+      <img src="../frontend/public/teckman-logo.png" alt="شعار TECKMAN" />
+      <span>HEAVY EQUIPMENT<br />AI KNOWLEDGE BASE</span>
+    </div>
+    <div class="cover-main">
+      <div class="overline">مرجع معرفة عربي لمساعد تيكمان الذكي</div>
+      <h1>دليل الشركة<br /><span>والمنتجات والخدمات</span></h1>
+      <p class="cover-lead">محتوى منظم لمساعدة روبوت المحادثة على الإجابة عن أسئلة العملاء حول شركة تيكمان للمعدات الثقيلة، فئات المنتجات والعلامات التجارية، الخدمات، وطرق طلب عرض السعر، مع إظهار حدود المعلومات المنشورة.</p>
+      <div class="cover-card">
+        <h2>قاعدة مهمة للمساعد</h2>
+        <p>لا تنشر صفحات الموقع التي اعتمد عليها هذا الدليل أسعارًا رقمية ثابتة للمعدات أو قطع الغيار. لذلك لا يخمّن المساعد سعرًا؛ يوضح أن السعر يحتاج عرضًا رسميًا وفق الموديل والمواصفات والتوافر.</p>
+      </div>
+    </div>
+    <div class="cover-meta"><span>الإصدار 1.0</span><span>تاريخ مراجعة المصادر: 16 ديسمبر 2026</span><span>مصر</span></div>
+  </header>
+
+  <main>
+    <section class="chapter">
+      <div class="chapter-header"><div class="chapter-kicker">01 · نبذة الشركة</div><h2>من هي تيكمان؟</h2></div>
+      <p class="lead">تيكمان للمعدات الثقيلة شركة تعمل في السوق المصري منذ عام 2020، وتعرض عبر موقعها حلولًا تشمل معدات البناء، أنظمة توليد الطاقة، حلول إدارة النفايات، الشاحنات، ومعدات مناولة المواد. كما تعرض خدمات ما بعد البيع وقطع الغيار والدعم الميداني. <span class="source-mark">[1][2]</span></p>
+      <div class="stats">
+        <div class="stat"><strong>2020</strong><span>سنة التأسيس المذكورة بالموقع</span></div>
+        <div class="stat"><strong>+100</strong><span>عميل وفق صفحة الشركة</span></div>
+        <div class="stat"><strong>+1,000</strong><span>منتج وفق صفحة الشركة</span></div>
+        <div class="stat"><strong>+30</strong><span>وحدة خدمة متنقلة وفق صفحة الشركة</span></div>
+      </div>
+      <p>تذكر صفحة الشركة كذلك أكثر من 80 عامًا من خبرة فريقها في خدمات ما بعد البيع، و11 علامة تجارية في صفحة اللغة العربية. هذه أرقام تعريفية منشورة وليست ضمانًا لمخزون أو قدرة خدمة محددة لكل منطقة أو موديل. <span class="source-mark">[1][2]</span></p>
+      <div class="callout"><strong>نطاق النشاط كما يعرضه الموقع:</strong> حلول المعدات والآلات، الشاحنات التجارية، مولدات الطاقة، معدات المناولة، إدارة النفايات، الصيانة وقطع الغيار.</div>
+    </section>
+
+    <section class="chapter">
+      <div class="chapter-header"><div class="chapter-kicker">02 · المحفظة والعلامات</div><h2>المنتجات والعلامات التجارية</h2></div>
+      <table>
+        <thead><tr><th>الفئة</th><th>الأمثلة والعلامات المذكورة</th><th>استخدامات نموذجية</th></tr></thead>
+        <tbody>
+          <tr><td>معدات البناء</td><td><span class="latin">JCB</span>: حفارات، لودرات، حفار-لودر، مناولات تلسكوبية، معدات دمك، حفارات بعجلات أو مجنزرة، معدات مدمجة، رافعات شوكية للطرق الوعرة، منصات رفع ومولدات.</td><td>الإنشاءات، البنية التحتية، المواقع الصناعية.</td></tr>
+          <tr><td>الشاحنات</td><td><span class="latin">Renault Trucks</span>: نطاقات <span class="latin">D, C, K</span>.</td><td>التوزيع الحضري، الإنشاءات، النقل الثقيل والرحلات الطويلة بحسب التكوين.</td></tr>
+          <tr><td>توليد الطاقة</td><td><span class="latin">JCB, TEKSAN, Tide Power, Airman</span> مذكورة في صفحة علامات المولدات.</td><td>الطاقة الاحتياطية والتشغيل المستمر للمواقع والمنشآت، حسب اختيار المولد.</td></tr>
+          <tr><td>مناولة المواد</td><td><span class="latin">HELI</span> و<span class="latin">Hyster</span>: رافعات شوكية ومعدات مستودعات ومناولة.</td><td>المخازن، المصانع، الموانئ، ومراكز الخدمات اللوجستية.</td></tr>
+          <tr><td>إدارة النفايات والتنظيف</td><td><span class="latin">CEKSAN</span>: مكانس ومعدات تنظيف الشوارع ومواقع العمل.</td><td>البلديات، الطرق، المنشآت الصناعية والمرافق العامة.</td></tr>
+          <tr><td>قطع غيار وخدمات</td><td>قطع أصلية لعلامات محددة، وقطع بديلة من <span class="latin">CGR, DISA, Donaldson</span>.</td><td>الصيانة الدورية والإصلاح وتقليل توقف المعدات.</td></tr>
+        </tbody>
+      </table>
+      <div class="callout"><strong>ملاحظة عن اتساق صفحات الموقع:</strong> الصفحة العربية الرئيسية تذكر مولدات <span class="latin">JCB</span> و<span class="latin">Tide</span>، بينما صفحة علامات المولدات تسرد أيضًا <span class="latin">TEKSAN</span> و<span class="latin">Airman</span>. كما تذكر صفحة قطع الغيار <span class="latin">Inmesol</span> ضمن قطع أصلية، رغم أنه غير ظاهر في قائمة العلامات الرئيسية نفسها. عند سؤال العميل عن علامة أو توافر منتج بعينه، ينبغي ذكر مصدر الصفحة والتحقق مع فريق المبيعات. <span class="source-mark">[1][3][4][5]</span></div>
+    </section>
+
+    <section class="chapter">
+      <div class="chapter-header"><div class="chapter-kicker">03 · معدات JCB</div><h2>معدات البناء ومواصفات أمثلة منشورة</h2></div>
+      <p>تعرض صفحات <span class="latin">JCB</span> نطاقًا من معدات الحفر والتحميل والرفع والدمك والمناولة، ومن أمثلتها الحفار-لودر <span class="latin">1CX, 3CX, 4CX</span> والمناولات التلسكوبية. الاختيار الصحيح يعتمد على طبيعة الموقع، عمق الحفر، مدى الوصول، الحمولة، والملحقات المطلوبة. <span class="source-mark">[3][6][7]</span></p>
+      <table>
+        <thead><tr><th>الموديل</th><th>بيانات منشورة في صفحة المنتج</th><th>تنبيه</th></tr></thead>
+        <tbody>
+          <tr><td><span class="latin">1CX</span></td><td>محرك <span class="latin">Perkins 404C-22</span> ديزل، قدرة إجمالية <span class="number">36.3 kW (49 hp)</span>، وزن تشغيل حتى <span class="number">3,254 kg</span>، وعمق حفر <span class="number">3.08 m</span>.</td><td>القيم قد تختلف حسب التكوين والسوق؛ يلزم تأكيد ورقة المواصفات الحالية.</td></tr>
+          <tr><td><span class="latin">3CX</span></td><td>محرك <span class="latin">JCB 444</span> ديزل تيربو، قدرة <span class="number">92 hp (68 kW)</span>، وزن تشغيل حتى <span class="number">8,400 kg</span>، وعمق حفر حتى <span class="number">5.65 m</span>.</td><td>تُستخدم هذه الأرقام كمعلومات أولية ولا تغني عن تحديد نسخة المعدة والملحقات.</td></tr>
+          <tr><td><span class="latin">4CX</span></td><td>محرك <span class="latin">JCB 444</span> ديزل تيربو-مبرد، قدرة <span class="number">74.2 kW (100 hp)</span>، وزن تشغيل حتى <span class="number">8,800 kg</span>، وعمق حفر حتى <span class="number">6.14 m</span>.</td><td>التوافر والسعر والمواصفات النهائية تحتاج عرضًا رسميًا.</td></tr>
+        </tbody>
+      </table>
+      <div class="callout"><strong>أسئلة تأهيل قبل ترشيح معدة:</strong> ما طبيعة الأرض؟ ما عمق الحفر أو ارتفاع الرفع المطلوب؟ ما وزن الحمولة؟ كم ساعة تشغيل يوميًا؟ هل توجد قيود في عرض الموقع أو النقل؟ هل تحتاج ملحقًا خاصًا أو خدمة وصيانة؟</div>
+    </section>
+
+    <section class="chapter">
+      <div class="chapter-header"><div class="chapter-kicker">04 · الشاحنات ومعدات المناولة</div><h2>الشاحنات والرافعات الشوكية</h2></div>
+      <h3>شاحنات رينو</h3>
+      <p>يعرض الموقع نطاقات <span class="latin">Renault Trucks D, C, K</span>. ترتبط صفحة النطاق <span class="latin">D</span> بالتوزيع الحضري والإقليمي، والنطاق <span class="latin">C</span> بتطبيقات متنوعة مثل الإنشاءات والمواد والخزانات، بينما يوجه النطاق <span class="latin">K</span> للأعمال الشاقة والظروف الصعبة. ويشير الموقع إلى نطاق عام من <span class="number">13</span> إلى <span class="number">160</span> طنًا عبر تشكيلات الشاحنات. لا ينسب المساعد حمولة أو مواصفة إلى موديل بعينه ما لم ترد في مصدره الخاص. <span class="source-mark">[8][9]</span></p>
+      <h3>رافعات HELI</h3>
+      <p>تشمل الصفحات فئات الاحتراق الداخلي، الكهربائية، الليثيوم، الطرق الوعرة، الرافعات الثقيلة، ممرات التخزين الضيقة، معدات المستودعات، والجرارات الصناعية. مثال منشور لرافعة كهربائية من سلسلة <span class="latin">H4</span> يعرض سعات من <span class="number">1.5</span> إلى <span class="number">3.8</span> طن عبر موديلات متعددة، وبطارية <span class="number">48 V</span> في الجدول المحدد. كما تعرض صفحة المنتجات الكهربائية نطاقات أخرى من <span class="number">0.8</span> إلى <span class="number">10</span> أطنان. يجب عدم تعميم مواصفة موديل واحد على كل الرافعات. <span class="source-mark">[10][11]</span></p>
+      <h3>رافعات Hyster</h3>
+      <p>تعرض صفحة <span class="latin">Hyster</span> معدات احتراق داخلي وكهربائية، رافعات تخزين ومنصات مناولة، جرارات سحب ومناولة حاويات، وتذكر سعات إجمالية تتراوح بين <span class="number">1</span> و<span class="number">52</span> طنًا ضمن نطاق المنتجات. تحديد الموديل والحمولة ومركز الحمل والارتفاع المطلوب ضروري قبل التوصية. <span class="source-mark">[12]</span></p>
+    </section>
+
+    <section class="chapter">
+      <div class="chapter-header"><div class="chapter-kicker">05 · حلول الطاقة</div><h2>مولدات الطاقة</h2></div>
+      <p>صفحة علامات المولدات تسرد <span class="latin">JCB, TEKSAN, Tide Power, Airman</span>. وتدعم صفحات الشركة اختيار المولد للتشغيل الاحتياطي أو المستمر، مع إمكان اختلاف المحرك والمولد الكهربائي ولوحة التحكم والضمان بين الطرازات. <span class="source-mark">[4][13]</span></p>
+      <table>
+        <thead><tr><th>العلامة</th><th>المعلومات المنشورة</th><th>حدود الاستنتاج</th></tr></thead>
+        <tbody>
+          <tr><td><span class="latin">TEKSAN</span></td><td>تذكر الصفحة محركات <span class="latin">Baudouin</span> بمدى <span class="number">11–4,188 kVA</span>، و<span class="latin">Hyundai Doosan</span> بمدى <span class="number">176–1,018 kVA</span>، و<span class="latin">Perkins</span> بمدى <span class="number">10–2,502 kVA</span>، و<span class="latin">Mitsubishi</span> بمدى <span class="number">1,400–2,792 kVA</span>، و<span class="latin">Cummins</span> بمدى <span class="number">24–828 kVA</span>.</td><td>هذه نطاقات بحسب خيارات المحرك المنشورة، وليست مواصفة موديل واحد. تذكر الصفحة ضمانًا لمدة سنتين أو <span class="number">1,000</span> ساعة، أيهما يأتي أولًا، ضد عيوب التصنيع من تاريخ التسليم.</td></tr>
+          <tr><td><span class="latin">Tide Power</span></td><td>تعرض الصفحة نطاقًا من <span class="number">10</span> إلى <span class="number">3,313 kVA</span> وخيارات محركات منها <span class="latin">Cummins, Perkins, Mitsubishi, Baudouin, Hyundai Doosan, Lister Petter</span>.</td><td>تذكر الصفحة ضمان سنتين أو <span class="number">4,000</span> ساعة تشغيل، أيهما يأتي أولًا، ضد عيوب التصنيع. يجب مراجعة شروط العرض للموديل الفعلي.</td></tr>
+          <tr><td><span class="latin">JCB</span></td><td>تذكر صفحة المولدات موديلات <span class="latin">G20Qs, G33Qs, G40Qs, G65Qs, G115Qs, G140Qs</span> ومحركات ولوحات تحكم بحسب الجدول المنشور.</td><td>لا تستنتج القدرة بالكيلو فولت أمبير من اسم الموديل. تذكر الصفحة ضمانًا لمدة سنة بلا حد ساعات ضد عيوب التصنيع.</td></tr>
+        </tbody>
+      </table>
+      <div class="callout"><strong>ما الذي يسأل عنه المساعد قبل اقتراح مولد؟</strong> مجموع الأحمال بالكيلوواط أو الكيلو فولت أمبير، معامل القدرة، الأحمال التي تبدأ بمحركات، التشغيل المستمر أم الاحتياطي، الجهد والتردد، ساعات التشغيل، الموقع والارتفاع والحرارة، ومتطلبات كاتم الصوت أو الخزان.</div>
+    </section>
+
+    <section class="chapter">
+      <div class="chapter-header"><div class="chapter-kicker">06 · الحلول البيئية</div><h2>معدات CEKSAN للتنظيف وإدارة النفايات</h2></div>
+      <p>يعرض الموقع مكانس ومعدات تنظيف شوارع، ومنها المكنسة المدمجة <span class="latin">CityMouse</span> والمكنسة الميكانيكية <span class="latin">Hamarat</span>. تركز صفحات المنتجات على الاستخدام البلدي والصناعي والطرق والمرافق العامة. <span class="source-mark">[14][15]</span></p>
+      <table>
+        <thead><tr><th>الموديل</th><th>البيانات المنشورة</th><th>ملاحظة</th></tr></thead>
+        <tbody>
+          <tr><td><span class="latin">CityMouse</span></td><td>عرض كنس <span class="number">2,900 mm</span>، سرعة كنس <span class="number">0–15 km/h</span>، سعة مياه <span class="number">440 L</span>. تذكر الصفحة سعة حاوية <span class="number">3.4 m³</span> في جدول، وتعرض أيضًا إعدادًا بسعة <span class="number">2 m³</span>.</td><td>وجود أكثر من سعة في الصفحة يستلزم تحديد النسخة قبل إعطاء المواصفة النهائية.</td></tr>
+          <tr><td><span class="latin">Hamarat</span></td><td>سرعة كنس <span class="number">0–20 km/h</span>، عرض <span class="number">2,200 mm</span>، إنتاجية مذكورة <span class="number">44,000 m²/h</span>، حاوية <span class="number">2 m³</span>، وخزان مياه <span class="number">600 L</span>.</td><td>الأرقام كما وردت بصفحة المنتج؛ يلزم تأكيد نسخة العرض والكتالوج الحالي.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="chapter">
+      <div class="chapter-header"><div class="chapter-kicker">07 · الدعم بعد البيع</div><h2>الخدمة والصيانة وقطع الغيار</h2></div>
+      <ul class="checklist">
+        <li><strong>الفحص:</strong> فحص المعدات لتقييم الأداء وتحديد الأعطال، مع تقديم تقرير أو تقدير للإصلاح بحسب الخدمة المطلوبة. <span class="source-mark">[16]</span></li>
+        <li><strong>الصيانة:</strong> اتفاقيات صيانة وخدمات دورية، وتذكر صفحة ما بعد البيع تغطية ميدانية على مستوى مصر وزيارات دورية. <span class="source-mark">[16]</span></li>
+        <li><strong>الإصلاح والعمرة:</strong> تبدأ الخدمة بالفحص والتقدير وتحديد جدول زمني، ثم يبدأ التنفيذ بعد موافقة العميل. <span class="source-mark">[16]</span></li>
+        <li><strong>الخدمة المتنقلة:</strong> فرق فنية تتحرك إلى موقع المعدة؛ تذكر الشركة أسطولًا يغطي أنحاء مصر. زمن الوصول الفعلي يعتمد على الموقع وجدول العمل. <span class="source-mark">[1][16]</span></li>
+        <li><strong>التدريب:</strong> تدريب العملاء على الاستخدام الآمن والفعال، وفق وصف الخدمات في الصفحة الرئيسية. <span class="source-mark">[1]</span></li>
+        <li><strong>الضمان:</strong> الموقع يذكر وجود تغطية ضمان عامة للمعدات وقطع الغيار الأصلية، لكن الشروط والمدة والاستثناءات تختلف حسب المنتج والعقد؛ لا تؤكدها دون مستند الموديل. <span class="source-mark">[1]</span></li>
+      </ul>
+      <h3>قطع الغيار</h3>
+      <p>تذكر صفحة خدمات ما بعد البيع توفير قطع أصلية لمعدات علامات منها <span class="latin">JCB, Renault Trucks, CEKSAN, Airman, Tide</span> و<span class="latin">Inmesol</span>. كما تذكر قطعًا بديلة من <span class="latin">CGR, DISA, Donaldson</span> وفئات تشمل الفلاتر والجوانات وأنظمة الحقن ومضخات الكرنك ورؤوس الأسطوانات. لا تضمن هذه القائمة وجود قطعة معينة في المخزون حاليًا. <span class="source-mark">[16]</span></p>
+      <div class="callout"><strong>للبحث عن قطعة غيار:</strong> اجمع العلامة والموديل والرقم التسلسلي للمعدة، رقم القطعة إن وجد، وصف القطعة أو صورة واضحة، الكمية، وموقع التسليم. بعد ذلك اطلب تأكيد التوافق والسعر والتوافر من فريق قطع الغيار.</div>
+    </section>
+
+    <section class="chapter">
+      <div class="chapter-header"><div class="chapter-kicker">08 · الأسعار والتوافر</div><h2>سياسة إجابة السعر وطلب عرض السعر</h2></div>
+      <p>الصفحات الرسمية التي جرى الاعتماد عليها في هذا الدليل لا تعرض قائمة أسعار رقمية ثابتة لبيع المعدات أو قطع الغيار؛ بعض صفحات المنتجات توجه العميل إلى التواصل أو طلب عرض سعر. لذلك يجب عدم تأليف سعر أو تحويل سعر قديم إلى سعر حالي. <span class="source-mark">[1][4][5][17]</span></p>
+      <div class="callout green"><strong>صيغة آمنة مقترحة للبوت:</strong> «السعر غير مذكور في المعلومات المنشورة لدي، وقد يعتمد على الموديل والتجهيزات والتوافر ومكان التسليم. أستطيع مساعدتك في تحديد البيانات اللازمة لطلب عرض سعر رسمي من تيكمان.»</div>
+      <h3>معلومات تساعد فريق المبيعات في التسعير</h3>
+      <ul class="checklist">
+        <li>فئة المنتج والعلامة التجارية والموديل أو المواصفة المطلوبة.</li>
+        <li>تكوين المعدة أو الحمولة أو القدرة والملحقات المطلوبة.</li>
+        <li>الكمية وموقع العمل أو التسليم والموعد المتوقع.</li>
+        <li>أي اشتراطات للضمان أو التركيب أو الصيانة أو التدريب.</li>
+      </ul>
+      <p>للتواصل أو إرسال طلب عرض سعر، يستخدم العميل صفحة التواصل الرسمية. تعرض الصفحة عنوان طريق الإسماعيلية، مقابل مدينة الشروق، البوابة الثانية، بجوار المركز الطبي الدولي، ورقمي الهاتف <span class="latin">+20 111 117 6872</span> و<span class="latin">+20 111 117 6598</span>. <span class="source-mark">[1][17]</span></p>
+    </section>
+
+    <section class="chapter">
+      <div class="chapter-header"><div class="chapter-kicker">09 · أسئلة متكررة</div><h2>إجابات مرجعية للمحادثة</h2></div>
+      <div class="faq"><strong>هل تبيع تيكمان معدات JCB؟</strong><p>نعم. تعرض صفحات الشركة معدات JCB، ومنها الحفارات واللودرات والحفار-لودر والمناول التلسكوبي ومعدات أخرى. يجب تحديد الفئة والموديل لمعرفة المواصفات والتوافر. <span class="source-mark">[1][3][6]</span></p></div>
+      <div class="faq"><strong>هل لدى تيكمان رافعات شوكية؟</strong><p>نعم، يعرض الموقع رافعات Heli وHyster ومعدات مناولة للمستودعات والمصانع والأنشطة اللوجستية. النوع والسعة والموديل تتحدد وفق الاستخدام. <span class="source-mark">[1][10][12]</span></p></div>
+      <div class="faq"><strong>هل يمكن معرفة سعر المعدة من هذا الدليل؟</strong><p>لا. لم تنشر الصفحات المعتمدة سعرًا رقميًا ثابتًا؛ اطلب عرضًا رسميًا بعد تحديد الموديل والتجهيزات والتوافر.</p></div>
+      <div class="faq"><strong>هل تقدم تيكمان صيانة داخل موقع العميل؟</strong><p>تصف صفحات الشركة خدمة ميدانية متنقلة وفحصًا وصيانة على مستوى مصر. يؤكد فريق الخدمة التغطية والموعد حسب الموقع والجدول. <span class="source-mark">[1][16]</span></p></div>
+      <div class="faq"><strong>هل قطعة الغيار متاحة الآن؟</strong><p>قائمة العلامات والفئات المنشورة لا تكشف المخزون اللحظي. اطلب التحقق باستخدام الموديل والرقم التسلسلي ورقم القطعة وموقع التسليم.</p></div>
+      <div class="faq"><strong>ماذا يفعل المساعد إذا لم يجد إجابة موثقة؟</strong><p>يقول بوضوح إن المعلومة غير موجودة في مرجعه، ولا يخمّن. يطلب تفصيلًا لازمًا أو يوجه العميل للتواصل مع تيكمان.</p></div>
+    </section>
+
+    <section class="chapter sources-chapter">
+      <div class="chapter-header"><div class="chapter-kicker">10 · المصادر والمنهج</div><h2>مصادر الدليل وحدوده</h2></div>
+      <p>المعلومات التالية ملخصة أو مترجمة عن صفحات الموقع الرسمي. قد تتغير المنتجات أو المواصفات أو الضمان أو طرق التواصل؛ تأكد من البيانات التجارية قبل إصدار عرض أو التزام للعميل. الأرقام التعريفية مثل عدد المنتجات والعملاء هي تصريحات منشورة من الشركة وقت مراجعة الصفحات.</p>
+      <ol class="sources">
+        <li>الصفحة الرئيسية العربية - الشركة والفئات والخدمات والأرقام المنشورة.<a class="url" href="https://teckmance.com/ar/">https://teckmance.com/ar/</a></li>
+        <li>نبذة عن الشركة - تاريخ التأسيس والرسالة والأرقام المنشورة.<a class="url" href="https://teckmance.com/about/">https://teckmance.com/about/</a></li>
+        <li>الحلول - معدات JCB، الشاحنات، الطاقة، المناولة، إدارة النفايات وما بعد البيع.<a class="url" href="https://teckmance.com/solutions/">https://teckmance.com/solutions/</a></li>
+        <li>علامات المولدات.<a class="url" href="https://teckmance.com/generators-brands/">https://teckmance.com/generators-brands/</a></li>
+        <li>قائمة العلامات التجارية للمعدات.<a class="url" href="https://teckmance.com/machinery-brands/">https://teckmance.com/machinery-brands/</a></li>
+        <li>معدات JCB.<a class="url" href="https://teckmance.com/brands/jcb/">https://teckmance.com/brands/jcb/</a></li>
+        <li>مواصفات الحفار-لودر JCB.<a class="url" href="https://teckmance.com/brands/jcb/backhoe-loaders-jcb/">https://teckmance.com/brands/jcb/backhoe-loaders-jcb/</a></li>
+        <li>رينو للشاحنات.<a class="url" href="https://teckmance.com/brands/renault/">https://teckmance.com/brands/renault/</a></li>
+        <li>مناولات Heli، رافعات HELI الكهربائية، ورافعات Hyster.<a class="url" href="https://teckmance.com/brands/heli/">https://teckmance.com/brands/heli/</a><a class="url" href="https://teckmance.com/brands/heli/electric-forklift/">https://teckmance.com/brands/heli/electric-forklift/</a><a class="url" href="https://teckmance.com/brands/hyster">https://teckmance.com/brands/hyster</a></li>
+        <li>مولدات JCB وTEKSAN وTide Power.<a class="url" href="https://teckmance.com/brands/jcb/jcb-generator/">https://teckmance.com/brands/jcb/jcb-generator/</a><a class="url" href="https://teckmance.com/brands/teksan-generator/">https://teckmance.com/brands/teksan-generator/</a><a class="url" href="https://teckmance.com/brands/tide-power-generator/">https://teckmance.com/brands/tide-power-generator/</a></li>
+        <li>مكانس CEKSAN CityMouse وHamarat.<a class="url" href="https://teckmance.com/brands/ceksan/citymouse/">https://teckmance.com/brands/ceksan/citymouse/</a><a class="url" href="https://teckmance.com/brands/ceksan/hamarat/">https://teckmance.com/brands/ceksan/hamarat/</a></li>
+        <li>خدمات ما بعد البيع وقطع الغيار.<a class="url" href="https://teckmance.com/after-sales/">https://teckmance.com/after-sales/</a></li>
+        <li>التواصل وطلب عرض السعر.<a class="url" href="https://teckmance.com/contact-us/">https://teckmance.com/contact-us/</a></li>
+      </ol>
+      <p class="footnote">هذا المستند مرجع تجريبي للمساعد الذكي، وليس عرض سعر أو مواصفة تعاقدية أو تعهدًا بالتوافر. عند التعارض بين صفحتين، يذكر المساعد الاختلاف ويرجّح التحقق المباشر مع الشركة.</p>
+    </section>
+  </main>
+</body>
+</html>
