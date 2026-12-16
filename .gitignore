@@ -40,3 +40,6 @@ qdrant_storage/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local study notes
+docs/migration_study_notes.md

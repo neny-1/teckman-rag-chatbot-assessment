@@ -19,7 +19,7 @@ flowchart LR
 | Area | Responsibility |
 | --- | --- |
 | `app/api/` | HTTP routes and request schemas |
-| `app/core/` | Settings, enums, and shared paths |
+| `app/core/` | Settings, FastAPI dependencies, enums, and shared paths |
 | `app/services/` | File ingestion, RAG, retrieval, indexing, and answering logic |
 | `app/repositories/` | MongoDB persistence and document schemas |
 | `app/providers/` | LLM, embeddings, and vector database integrations |
@@ -27,6 +27,7 @@ flowchart LR
 | `frontend/` | React source and Vite configuration |
 | `app/static/` | Generated frontend build; do not edit by hand |
 | `data/` | Local uploads and Qdrant data; ignored by Git |
+| `docs/` | Sample Arabic knowledge PDF and Postman collection |
 | `tests/` | Unit and API tests (`unittest` / `pytest`) |
 
 ## Requirements
@@ -37,25 +38,6 @@ flowchart LR
 - An LLM provider API key and a model available to that account
 
 Qdrant runs in embedded local mode inside the Python app. The sample embedding model is `text-embedding-3-small` with 1536 dimensions; keep the configured model and dimension in sync if you change it.
-
-## How the old Mini-QA-App folders map to this project
-
-The old MVC-style names were reorganized by responsibility. The code was not removed just because its old folder names disappeared.
-
-| Old project | New location | What changed |
-| --- | --- | --- |
-| `src/controllers/BaseController.py` | `app/main.py`, `app/api/routes/base.py` | Application startup and HTTP endpoints are separated. |
-| `src/controllers/DataController.py` | `app/api/routes/data.py`, `app/services/files.py` | Routes handle HTTP; file operations live in services. |
-| `src/controllers/ProcessController.py` | `app/api/routes/data.py`, `app/services/ingestion.py` | Ingestion and chunking are handled by a focused service. |
-| `src/controllers/ProjectController.py` | `app/services/projects.py`, `app/repositories/mongo/projects.py` | Project rules are separate from MongoDB queries. |
-| `src/controllers/NLPController.py` | `app/api/routes/nlp.py`, `app/services/rag.py`, `app/services/retrieval.py`, `app/services/answering.py` | The route validates the request; RAG, search, and answer generation have separate jobs. |
-| `src/models/AssetModel.py`, `BaseDataModel.py`, `ChunkModel.py`, `ProjectModel.py` | `app/repositories/schemas/`, `app/repositories/mongo/` | Data shapes and database access are separated. For example, `ChunkModel.py` maps to `schemas/data_chunks.py` and `mongo/chunks.py`. |
-| `src/models/enums/` | `app/core/enums/` and provider-specific `enums.py` files | Shared app values and provider values live near the code that uses them. |
-| `src/stores/llm/` | `app/providers/llm/` | LLM interfaces, provider implementations, and factory. |
-| `src/stores/vectordb/` | `app/providers/vector_db/` | Vector database interface, Qdrant implementation, and factory. |
-| No React source in the old layout | `frontend/`; generated files in `app/static/` | Vite builds React; FastAPI serves that build in the combined app. |
-
-The request flow is now `React UI → API route → service → repository/provider`. `backend/` is not a source-code layer in this version; the local Python environment belongs at the repository root as `.venv/` and is excluded from Git.
 
 ## Run locally on Windows
 
@@ -116,6 +98,14 @@ npm run dev
 ```
 
 Open the Vite URL, usually [http://localhost:5173](http://localhost:5173). Vite proxies `/api` calls to FastAPI. In this mode, UI edits appear without rebuilding; use the production build steps above when you want FastAPI to serve the UI from port `8000`.
+
+## Run tests
+
+Run the offline unit and API route test suite from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
 ## Demo flow
 
