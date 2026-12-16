@@ -37,7 +37,7 @@ flowchart LR
 - MongoDB running locally
 - An LLM provider API key and a model available to that account
 
-Qdrant runs in embedded local mode inside the Python app. The sample embedding model is `text-embedding-3-small` with 1536 dimensions; keep the configured model and dimension in sync if you change it.
+Qdrant runs in embedded local mode inside the Python app, and embeddings default to `FastEmbed` (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `384` dimensions) running locally via ONNX—so only one LLM chat API key is required. If you switch `EMBEDDING_BACKEND` or `EMBEDDING_MODEL_ID`, keep `EMBEDDING_MODEL_SIZE` in sync and re-index.
 
 ## Run locally on Windows
 
@@ -133,7 +133,11 @@ All API routes use the `/api` prefix.
 | `GET` | `/api/` | Basic service status |
 | `POST` | `/api/upload/{project_id}` | Upload a PDF or text file |
 | `POST` | `/api/process/{project_id}` | Extract text and save chunks |
+| `GET` | `/api/documents/{project_id}` | List uploaded documents and index status |
+| `DELETE` | `/api/documents/{project_id}` | Delete all uploaded documents, chunks, and vectors |
+| `DELETE` | `/api/documents/{project_id}/{asset_id}` | Delete one document and refresh the vector index |
 | `POST` | `/api/store/{project_id}` | Embed chunks and index them in Qdrant |
+| `DELETE` | `/api/store/{project_id}` | Clear Qdrant embeddings while keeping uploaded files |
 | `GET` | `/api/info/{project_id}` | Read vector collection information |
 | `POST` | `/api/search/{project_id}` | Inspect semantic retrieval results |
 | `POST` | `/api/answer/{project_id}` | Generate an evidence-grounded answer with sources |

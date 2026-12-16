@@ -3,11 +3,15 @@ import unittest
 
 from bson.objectid import ObjectId
 
+from app.core.config import Settings
 from app.prompts.template_parser import TemplateParser
+from app.providers.llm.factory import LLMProviderFactory
+from app.providers.llm.providers.fastembed_provider import FastEmbedProvider
 from app.providers.llm.providers.openai_provider import OpenAIProvider
 from app.repositories.schemas import DataChunks, Project, RetrievedDocument
 from app.services.answering import AnsweringService
 from app.services.indexing import VectorIndexingService
+from app.services.rag import RAGService
 from app.services.retrieval import RetrievalService
 
 
@@ -108,18 +112,17 @@ class AnsweringServiceTests(unittest.TestCase):
             settings=self.settings,
         )
 
-    def test_returns_no_answer_when_no_documents_retrieved(self):
+    def test_returns_no_answer_fallback_when_generation_returns_none(self):
+        self.generation_client.response = None
         answer, full_prompt, chat_history, sources = self.service.answer(
             query="What is the price?",
             retrieved_documents=[],
         )
         self.assertIn("couldn't find an answer", answer)
-        self.assertIsNone(full_prompt)
-        self.assertEqual(chat_history, [])
+        self.assertIsNotNone(full_prompt)
         self.assertEqual(sources, [])
-        self.assertEqual(self.generation_client.calls, [])
 
-    def test_returns_no_answer_when_all_scores_below_threshold(self):
+    def test_excludes_chunks_below_threshold_from_prompt_and_sources(self):
         docs = [
             RetrievedDocument(text="Weak snippet", score=0.20, metadata={"source": "doc.pdf", "page": 0}),
         ]
@@ -127,21 +130,22 @@ class AnsweringServiceTests(unittest.TestCase):
             query="What is the price?",
             retrieved_documents=docs,
         )
-        self.assertIn("couldn't find an answer", answer)
-        self.assertIsNone(full_prompt)
+        self.assertEqual(answer, "Test grounded answer")
+        self.assertNotIn("Weak snippet", full_prompt)
+        self.assertIn("No relevant document excerpts matched", full_prompt)
         self.assertEqual(sources, [])
-        self.assertEqual(self.generation_client.calls, [])
 
     def test_filters_out_low_scoring_chunks_and_formats_sources(self):
         docs = [
             RetrievedDocument(text="Noise chunk", score=0.15, metadata={"source": "a/b/noise.pdf", "page": 4}),
             RetrievedDocument(text="Relevant chunk", score=0.82, metadata={"source": "C:\\docs\\guide.pdf", "page": 1}),
         ]
+        self.generation_client.response = "Grounded reply [S1]"
         answer, full_prompt, chat_history, sources = self.service.answer(
             query="How does it work?",
             retrieved_documents=docs,
         )
-        self.assertEqual(answer, "Test grounded answer")
+        self.assertEqual(answer, "Grounded reply [S1]")
         self.assertEqual(len(sources), 1)
         self.assertEqual(sources[0].text, "Relevant chunk")
         self.assertIn("guide.pdf, page 2", full_prompt)
@@ -165,6 +169,18 @@ class AnsweringServiceTests(unittest.TestCase):
         self.assertEqual(len(chat_history), 13)
         self.assertEqual(chat_history[1]["content"], "msg-3")
         self.assertEqual(chat_history[-1]["content"], "msg-14")
+
+    def test_omits_sources_when_answer_cites_no_passages(self):
+        docs = [
+            RetrievedDocument(text="Some chunk", score=0.45, metadata={"source": "guide.pdf", "page": 0}),
+        ]
+        self.generation_client.response = "أهلاً بك! كيف يمكنني مساعدتك؟"
+        answer, _, _, sources = self.service.answer(
+            query="عامل ايه",
+            retrieved_documents=docs,
+        )
+        self.assertEqual(answer, "أهلاً بك! كيف يمكنني مساعدتك؟")
+        self.assertEqual(sources, [])
 
 
 class VectorIndexingAndRetrievalTests(unittest.TestCase):
@@ -229,6 +245,32 @@ class VectorIndexingAndRetrievalTests(unittest.TestCase):
         self.assertEqual(vectordb.search_calls[0][0], "collection_demo1")
         self.assertEqual(vectordb.search_calls[0][2], 4)
 
+    def test_rag_service_contextualizes_followup_queries_when_history_present(self):
+        gen = _FakeGenerationClient(response="ما مواصفات JCB 3CX؟")
+        emb = _SingleEmbeddingClient()
+        vectordb = _FakeVectorDB(
+            search_results=[
+                RetrievedDocument(text="JCB 3CX details [S1]", score=0.85, metadata={"source": "doc.pdf", "page": 2})
+            ]
+        )
+        rag = RAGService(
+            vectordb_client=vectordb,
+            generation_client=gen,
+            embedding_client=emb,
+            template_parser=TemplateParser("en", "en"),
+        )
+        history = [
+            SimpleNamespace(role="user", content="What JCB models exist?"),
+            SimpleNamespace(role="assistant", content="JCB 1CX, 3CX, and 4CX."),
+        ]
+        rag.answer_question(
+            project=self.project,
+            query="What are its specs?",
+            limit=3,
+            conversation_history=history,
+        )
+        self.assertEqual(emb.single_calls[0][0], "ما مواصفات JCB 3CX؟")
+
     def test_openai_provider_batch_embeddings_preserve_order(self):
         provider = OpenAIProvider(api_key="test-key", default_input_max_characters=5)
         provider.set_embedding_model("text-embedding-3-small", 3)
@@ -274,6 +316,48 @@ class VectorIndexingAndRetrievalTests(unittest.TestCase):
         self.assertEqual(valid.project_id, "teckman-interview-demo")
         with self.assertRaises(ValueError):
             Project(project_id="../escape")
+
+    def test_llm_factory_supports_per_role_overrides_and_fallback(self):
+        settings = Settings(
+            _env_file=None,
+            OPENAI_API_KEY="shared-key",
+            OPENAI_API_URL="https://shared.example/v1",
+            GENERATION_API_KEY="gen-key",
+            GENERATION_API_URL="https://gen.example/v1",
+            EMBEDDING_API_KEY=None,
+            EMBEDDING_API_URL="https://emb.example/v1",
+        )
+        factory = LLMProviderFactory(settings)
+        gen = factory.create("OPENAI", role="generation")
+        emb = factory.create("OPENAI", role="embedding")
+
+        self.assertEqual(gen.api_key, "gen-key")
+        self.assertEqual(gen.api_url, "https://gen.example/v1")
+        self.assertEqual(emb.api_key, "shared-key")
+        self.assertEqual(emb.api_url, "https://emb.example/v1")
+
+    def test_fastembed_provider_batches_and_formats_e5_prefixes(self):
+        factory = LLMProviderFactory(Settings(_env_file=None))
+        provider = factory.create("FASTEMBED", role="embedding")
+        self.assertIsInstance(provider, FastEmbedProvider)
+
+        recorded = []
+
+        class _FakeModel:
+            def embed(self, inputs):
+                recorded.append(list(inputs))
+                return [[0.1, 0.2, 0.3] for _ in inputs]
+
+        provider.set_embedding_model("intfloat/multilingual-e5-large", 3)
+        provider._model = _FakeModel()
+
+        doc_vecs = provider.embed_texts(["Arabic text"], document_type="document")
+        query_vec = provider.embed_text("Arabic query", document_type="query")
+
+        self.assertEqual(recorded[0], ["passage: Arabic text"])
+        self.assertEqual(recorded[1], ["query: Arabic query"])
+        self.assertEqual(doc_vecs, [[0.1, 0.2, 0.3]])
+        self.assertEqual(query_vec, [0.1, 0.2, 0.3])
 
 
 if __name__ == "__main__":

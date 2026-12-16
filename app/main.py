@@ -28,10 +28,16 @@ async def lifespan(application: FastAPI):
     llm_provider_factory = LLMProviderFactory(settings)
     vectordb_provider_factory = VectorDBProviderFactory(settings)
 
-    generation_client = llm_provider_factory.create(provider=settings.GENERATION_BACKEND)
+    generation_client = llm_provider_factory.create(
+        provider=settings.GENERATION_BACKEND,
+        role="generation",
+    )
     generation_client.set_generation_model(model_id=settings.GENERATION_MODEL_ID)
 
-    embedding_client = llm_provider_factory.create(provider=settings.EMBEDDING_BACKEND)
+    embedding_client = llm_provider_factory.create(
+        provider=settings.EMBEDDING_BACKEND,
+        role="embedding",
+    )
     embedding_client.set_embedding_model(
         model_id=settings.EMBEDDING_MODEL_ID,
         embedding_size=settings.EMBEDDING_MODEL_SIZE,
@@ -68,13 +74,22 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=app_settings.FRONTEND_ORIGINS,
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
 
 app.include_router(base.base_router, prefix="/api")
 app.include_router(data.data_router, prefix="/api")
 app.include_router(nlp.nlp_router, prefix="/api")
+
+
+@app.middleware("http")
+async def add_spa_cache_headers(request: Request, call_next):
+    """Ensure index.html isn't stale-cached after frontend rebuilds while hashed assets cache normally."""
+    response = await call_next(request)
+    if request.url.path in {"/", "/index.html"}:
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
 
 _KEY_REDACTION_PATTERN = re.compile(r"\bsk-[A-Za-z0-9_*-]+")
 
@@ -95,7 +110,7 @@ def _extract_llm_error_message(exc: OpenAIError) -> str:
 async def handle_openai_error(_request: Request, exc: OpenAIError):
     """Return actionable provider error details to the UI instead of an opaque 500."""
     upstream_status = getattr(exc, "status_code", None)
-    status_code = upstream_status if upstream_status in {400, 401, 403, 404, 429} else 502
+    status_code = upstream_status if upstream_status in {400, 401, 402, 403, 404, 422, 429} else 502
     return JSONResponse(
         status_code=status_code,
         content={"detail": f"LLM provider error: {_extract_llm_error_message(exc)}"},

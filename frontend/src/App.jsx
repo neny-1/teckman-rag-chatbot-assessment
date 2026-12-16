@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import benchmarkCases from "./data/benchmarkCases.json";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 const PROJECT_ID = "teckman-interview-demo";
 const RESULTS_KEY = "teckman-rag-benchmark-v1";
+const CONVERSATIONS_KEY = "teckman-rag-conversations-v1";
+const ACTIVE_CONVERSATION_KEY = "teckman-rag-active-conversation-v1";
 
 async function request(path, options = {}) {
   let response;
@@ -23,6 +25,15 @@ async function request(path, options = {}) {
   return payload;
 }
 
+function createConversation() {
+  return {
+    id: "chat-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+    title: "محادثة جديدة",
+    updatedAt: new Date().toISOString(),
+    messages: [],
+  };
+}
+
 function readSavedResults() {
   try {
     return JSON.parse(localStorage.getItem(RESULTS_KEY) || "{}");
@@ -31,16 +42,79 @@ function readSavedResults() {
   }
 }
 
+function readSavedConversations() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CONVERSATIONS_KEY) || "[]");
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.filter((item) => item && typeof item.id === "string" && Array.isArray(item.messages));
+    }
+  } catch {
+    // Ignore corrupted storage and start fresh.
+  }
+  return [];
+}
+
+function readActiveConversationId(conversations) {
+  try {
+    const saved = localStorage.getItem(ACTIVE_CONVERSATION_KEY);
+    if (saved && conversations.some((item) => item.id === saved)) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage read failure.
+  }
+  return conversations[0]?.id || "";
+}
+
+function formatSize(bytes = 0) {
+  if (!bytes) return "0 KB";
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  return Math.max(1, Math.round(bytes / 1024)) + " KB";
+}
+
+function formatShortTime(iso) {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat("ar-EG", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
+}
+
 function SourceList({ sources = [] }) {
   if (!sources.length) return null;
+  const uniqueSources = [];
+  const seen = new Map();
+  sources.forEach((source, index) => {
+    const key = (source.source || "") + "::" + (source.page ?? "");
+    const existing = seen.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      const entry = {
+        ...source,
+        label: source.label || "S" + (index + 1),
+        count: 1,
+      };
+      seen.set(key, entry);
+      uniqueSources.push(entry);
+    }
+  });
+
   return (
     <div className="source-list" aria-label="مصادر الإجابة">
       <span className="source-heading">المصادر المستخدمة</span>
-      {sources.map((source, index) => (
+      {uniqueSources.map((source, index) => (
         <span className="source-chip" key={source.source + "-" + source.page + "-" + index}>
-          <b>{source.label || "م" + (index + 1)}</b>
+          <b>{source.label}</b>
           <span>{source.source || "مستند مرجعي"}</span>
           {source.page ? <span className="source-page">صفحة {source.page}</span> : null}
+          {source.count > 1 ? <em className="source-count">{source.count} مقاطع</em> : null}
         </span>
       ))}
     </div>
@@ -61,65 +135,248 @@ function WorkflowStep({ number, title, detail, active, complete }) {
   );
 }
 
-function ChatView({ ready, messages, sending, draft, setDraft, onSend, onClear, chatEnd, onSuggestion }) {
-  const suggestions = ["إيه خدمات ما بعد البيع؟", "إيه أنواع معدات JCB؟", "هل سعر JCB 3CX منشور؟"];
+function ChatView({
+  ready,
+  busy,
+  conversations,
+  activeChat,
+  sending,
+  draft,
+  setDraft,
+  onSend,
+  onNewChat,
+  onSelectChat,
+  onDeleteChat,
+  chatEnd,
+  onSuggestion,
+}) {
+  const messages = activeChat?.messages || [];
+  const suggestions = ["السلام عليكم", "إيه خدمات ما بعد البيع؟", "إيه أنواع معدات JCB؟", "هل سعر JCB 3CX منشور؟"];
+
   return (
     <section className="work-card chat-card" aria-label="محادثة المساعد">
-      <div className="card-topline">
-        <div className="assistant-identity">
-          <div className="assistant-icon"><span>ت</span><i /></div>
+      <div className="chat-workspace">
+        <div className="chat-main">
+          <div className="card-topline">
+            <div className="assistant-identity">
+              <div className="assistant-icon"><span>ت</span><i /></div>
+              <div>
+                <h2>مساعد تيكمان الذكي</h2>
+                <p>إجابات موثقة من مستنداتك · أسئلتك يمينًا والردود يسارًا</p>
+              </div>
+            </div>
+            <div className="chat-actions">
+              <StatusBadge ready={ready} busy={busy} />
+              <button className="new-chat-inline" type="button" onClick={onNewChat} title="بدء محادثة جديدة مع حفظ السابقة">
+                <span>+</span> محادثة جديدة
+              </button>
+            </div>
+          </div>
+
+          <div className="conversation" aria-live="polite">
+            {messages.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-symbol">✳</div>
+                <h3>{ready ? "ابدأ بسؤال عن تيكمان" : "ارفع ملف المعرفة للبدء"}</h3>
+                <p>{ready ? "المستندات مفهرسة وجاهزة. اكتب سؤالك أو اختر من الاقتراحات التالية." : "بعد رفع ملف PDF أو TXT ومعالجته، يمكنك طرح الأسئلة وحفظ المحادثات."}</p>
+                <div className="suggestion-row">
+                  {suggestions.map((suggestion) => (
+                    <button key={suggestion} type="button" disabled={!ready} onClick={() => onSuggestion(suggestion)}>{suggestion}<span>←</span></button>
+                  ))}
+                </div>
+              </div>
+            ) : messages.map((message, index) => (
+              <article className={["message", message.role === "user" ? "user-message" : "assistant-message"].join(" ")} key={message.role + "-" + index}>
+                {message.role === "assistant" && <div className="message-mark">ت</div>}
+                <div className="message-body">
+                  <div className="message-label">{message.role === "user" ? "أنت" : "مساعد تيكمان الذكي"}<span>•</span>{message.role === "user" ? "سؤال" : "إجابة موثقة"}</div>
+                  <div className="message-bubble">{message.content}</div>
+                  {message.role === "assistant" && <SourceList sources={message.sources} />}
+                </div>
+              </article>
+            ))}
+            {sending && <div className="message assistant-message"><div className="message-mark">ت</div><div className="message-body"><div className="message-label">مساعد تيكمان الذكي<span>•</span>يبحث في المصادر</div><div className="message-bubble typing"><i /><i /><i /></div></div></div>}
+            <div ref={chatEnd} />
+          </div>
+
+          <form className="composer" onSubmit={onSend}>
+            <textarea
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+              placeholder={ready ? "اكتب سؤالك عن الشركة أو المنتجات..." : "جهّز ملف المعرفة أولًا لبدء الأسئلة"}
+              rows="1"
+              disabled={!ready || sending}
+              aria-label="اكتب سؤالك"
+            />
+            <button className="send-button" type="submit" disabled={!ready || !draft.trim() || sending} aria-label="إرسال السؤال">↑</button>
+            <div className="composer-footer"><span>يتم حفظ المحادثة تلقائيًا في السجل الجانبي.</span><span>Enter للإرسال <kbd>↵</kbd></span></div>
+          </form>
+        </div>
+
+        <aside className="chat-history-sidebar" aria-label="سجل المحادثات">
+          <div className="chat-history-header">
+            <div>
+              <strong>المحادثات المحفوظة</strong>
+              <small>{conversations.length} محادثة</small>
+            </div>
+            <button className="new-chat-button" type="button" onClick={onNewChat}>
+              <span>+</span> محادثة جديدة
+            </button>
+          </div>
+
+          <div className="chat-history-list">
+            {conversations.map((chat) => {
+              const isActive = chat.id === activeChat?.id;
+              const userTurns = chat.messages.filter((m) => m.role === "user").length;
+              return (
+                <div className={["chat-history-item", isActive && "active"].filter(Boolean).join(" ")} key={chat.id}>
+                  <button className="chat-history-select" type="button" onClick={() => onSelectChat(chat.id)}>
+                    <strong>{chat.title || "محادثة جديدة"}</strong>
+                    <span>
+                      {userTurns ? `${userTurns} ${userTurns === 1 ? "سؤال" : "أسئلة"}` : "فارغة"}
+                      {chat.updatedAt ? ` · ${formatShortTime(chat.updatedAt)}` : ""}
+                    </span>
+                  </button>
+                  <button
+                    className="chat-delete-button"
+                    type="button"
+                    onClick={() => onDeleteChat(chat.id)}
+                    title="حذف المحادثة"
+                    aria-label="حذف المحادثة"
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}
+
+function DocumentsView({
+  documents,
+  totalChunks,
+  indexedVectors,
+  ready,
+  busy,
+  docActionBusy,
+  onReindex,
+  onClearEmbeddings,
+  onClearAllDocuments,
+  onDeleteDocument,
+  onRefresh,
+}) {
+  return (
+    <section className="documents-view" aria-label="إدارة المستندات والفهرس">
+      <div className="evaluation-intro">
+        <div>
+          <span className="eyebrow">إدارة قاعدة المعرفة</span>
+          <h2>المستندات المفهرسة والـ Embeddings</h2>
+          <p>تظهر هنا الملفات المحفوظة مسبقًا في MongoDB و Qdrant دون الحاجة لإعادة رفعها في كل مرة.</p>
+        </div>
+        <button className="text-button" type="button" onClick={onRefresh} disabled={busy || docActionBusy}>
+          تحديث الحالة
+        </button>
+      </div>
+
+      <div className="metric-grid">
+        <div className="metric-card metric-score">
+          <span>حالة الفهرس</span>
+          <strong className="metric-text">{ready ? "جاهز" : "غير مفهرس"}</strong>
+          <small>{ready ? "المحادثة والتقييم مفعلان" : "ارفع ملفًا أو أعد الفهرسة"}</small>
+        </div>
+        <div className="metric-card">
+          <span>الملفات المرفوعة</span>
+          <strong>{documents.length}</strong>
+          <small>محفوظة في المشروع</small>
+        </div>
+        <div className="metric-card">
+          <span>المقاطع النصية (Chunks)</span>
+          <strong>{totalChunks}</strong>
+          <small>مخزنة في MongoDB</small>
+        </div>
+        <div className="metric-card">
+          <span>المتجهات (Embeddings)</span>
+          <strong>{indexedVectors}</strong>
+          <small>مفهرسة في Qdrant</small>
+        </div>
+      </div>
+
+      <div className="work-card documents-panel">
+        <div className="documents-toolbar">
           <div>
-            <h2>مساعد تيكمان الذكي</h2>
-            <p>إجابات من مستنداتك مع إظهار المصدر</p>
+            <strong>إجراءات قاعدة المعرفة</strong>
+            <small>يمكنك إعادة فهرسة الملفات الموجودة أو مسح المتجهات أو حذف كل المستندات.</small>
+          </div>
+          <div className="documents-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={onReindex}
+              disabled={documents.length === 0 || busy || docActionBusy}
+            >
+              {docActionBusy ? "جارٍ التنفيذ..." : "إعادة فهرسة المستندات"}
+            </button>
+            <button
+              className="warning-button"
+              type="button"
+              onClick={onClearEmbeddings}
+              disabled={indexedVectors === 0 || busy || docActionBusy}
+            >
+              مسح الـ Embeddings فقط
+            </button>
+            <button
+              className="danger-button"
+              type="button"
+              onClick={onClearAllDocuments}
+              disabled={(documents.length === 0 && totalChunks === 0 && indexedVectors === 0) || busy || docActionBusy}
+            >
+              مسح كل المستندات والفهرس
+            </button>
           </div>
         </div>
-        <div className="chat-actions"><StatusBadge ready={ready} /><button className="icon-button" type="button" onClick={onClear} title="محادثة جديدة" aria-label="محادثة جديدة">↺</button></div>
-      </div>
 
-      <div className="conversation" aria-live="polite">
-        {messages.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-symbol">✳</div>
-            <h3>{ready ? "ابدأ بسؤال عن تيكمان" : "ارفع ملف المعرفة للبدء"}</h3>
-            <p>{ready ? "سيبحث المساعد في المستندات المفهرسة ويعرض الأدلة المستخدمة." : "بعد رفع ملف PDF أو TXT ومعالجته، يمكنك طرح الأسئلة ومراجعة الاستشهادات."}</p>
-            <div className="suggestion-row">
-              {suggestions.map((suggestion) => (
-                <button key={suggestion} type="button" disabled={!ready} onClick={() => onSuggestion(suggestion)}>{suggestion}<span>←</span></button>
-              ))}
-            </div>
+        {documents.length === 0 ? (
+          <div className="documents-empty">
+            <strong>لا توجد مستندات مرفوعة حاليًا</strong>
+            <p>استخدم نموذج الرفع في القائمة الجانبية لإضافة ملف PDF أو TXT.</p>
           </div>
-        ) : messages.map((message, index) => (
-          <article className={["message", message.role === "user" ? "user-message" : "assistant-message"].join(" ")} key={message.role + "-" + index}>
-            {message.role === "assistant" && <div className="message-mark">ت</div>}
-            <div className="message-body">
-              <div className="message-label">{message.role === "user" ? "أنت" : "مساعد تيكمان"}<span>•</span>{message.role === "user" ? "سؤال" : "إجابة موثقة"}</div>
-              <div className="message-bubble">{message.content}</div>
-              {message.role === "assistant" && <SourceList sources={message.sources} />}
-            </div>
-          </article>
-        ))}
-        {sending && <div className="message assistant-message"><div className="message-mark">ت</div><div className="message-body"><div className="message-label">مساعد تيكمان<span>•</span>يبحث في المصادر</div><div className="message-bubble typing"><i /><i /><i /></div></div></div>}
-        <div ref={chatEnd} />
+        ) : (
+          <div className="documents-list">
+            {documents.map((doc) => (
+              <div className="document-row" key={doc.id}>
+                <div className="document-meta">
+                  <span className="document-badge">{doc.name.toLowerCase().endsWith(".pdf") ? "PDF" : "TXT"}</span>
+                  <div>
+                    <strong className="document-name">{doc.name}</strong>
+                    <small>
+                      {formatSize(doc.size_bytes)} · {doc.chunks_count} مقطع
+                      {doc.uploaded_at ? ` · رُفع في ${formatShortTime(doc.uploaded_at)}` : ""}
+                    </small>
+                  </div>
+                </div>
+                <button
+                  className="text-button danger-link"
+                  type="button"
+                  onClick={() => onDeleteDocument(doc)}
+                  disabled={busy || docActionBusy}
+                >
+                  حذف الملف
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-
-      <form className="composer" onSubmit={onSend}>
-        <textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
-            }
-          }}
-          placeholder={ready ? "اكتب سؤالك عن الشركة أو المنتجات..." : "جهّز ملف المعرفة أولًا لبدء الأسئلة"}
-          rows="1"
-          disabled={!ready || sending}
-          aria-label="اكتب سؤالك"
-        />
-        <button className="send-button" type="submit" disabled={!ready || !draft.trim() || sending} aria-label="إرسال السؤال">↑</button>
-        <div className="composer-footer"><span>المساعد يجيب من المحتوى المفهرس فقط.</span><span>Enter للإرسال <kbd>↵</kbd></span></div>
-      </form>
     </section>
   );
 }
@@ -213,14 +470,24 @@ function EvaluationView({ ready, results, selectedId, setSelectedId, onRun, onGr
 }
 
 export default function App() {
+  const initialConversations = useMemo(() => {
+    const saved = readSavedConversations();
+    return saved.length > 0 ? saved : [createConversation()];
+  }, []);
+
   const [file, setFile] = useState(null);
+  const [documents, setDocuments] = useState([]);
+  const [totalChunks, setTotalChunks] = useState(0);
+  const [indexedVectors, setIndexedVectors] = useState(0);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [docActionBusy, setDocActionBusy] = useState(false);
   const [stage, setStage] = useState("idle");
   const [error, setError] = useState("");
   const [tab, setTab] = useState("chat");
   const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState([]);
+  const [conversations, setConversations] = useState(initialConversations);
+  const [activeChatId, setActiveChatId] = useState(() => readActiveConversationId(initialConversations));
   const [sending, setSending] = useState(false);
   const [benchmarkResults, setBenchmarkResults] = useState(readSavedResults);
   const [selectedCaseId, setSelectedCaseId] = useState(benchmarkCases[0].id);
@@ -228,9 +495,35 @@ export default function App() {
   const fileInput = useRef(null);
   const chatEnd = useRef(null);
 
+  const activeChat = useMemo(
+    () => conversations.find((item) => item.id === activeChatId) || conversations[0],
+    [conversations, activeChatId],
+  );
+
+  const fetchDocuments = useCallback(async () => {
+    try {
+      const data = await request("/documents/" + PROJECT_ID);
+      setDocuments(data.documents || []);
+      setTotalChunks(data.total_chunks || 0);
+      setIndexedVectors(data.indexed_vectors || 0);
+      setReady(Boolean(data.ready));
+      if (data.ready) {
+        setStage("ready");
+      } else {
+        setStage((current) => (current === "ready" ? "idle" : current));
+      }
+    } catch (fetchError) {
+      setError(fetchError.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDocuments();
+  }, [fetchDocuments]);
+
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, sending]);
+  }, [activeChat?.messages?.length, sending]);
 
   useEffect(() => {
     try {
@@ -239,6 +532,36 @@ export default function App() {
       // Keep the current session usable if browser storage is unavailable.
     }
   }, [benchmarkResults]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
+      if (activeChat?.id) {
+        localStorage.setItem(ACTIVE_CONVERSATION_KEY, activeChat.id);
+      }
+    } catch {
+      // Keep the current session usable if browser storage is unavailable.
+    }
+  }, [conversations, activeChat?.id]);
+
+  function appendMessagesToChat(chatId, newMessages) {
+    setConversations((current) =>
+      current.map((chat) => {
+        if (chat.id !== chatId) return chat;
+        const combined = [...chat.messages, ...newMessages];
+        const firstUser = combined.find((m) => m.role === "user");
+        const nextTitle = firstUser
+          ? firstUser.content.slice(0, 40) + (firstUser.content.length > 40 ? "..." : "")
+          : chat.title;
+        return {
+          ...chat,
+          title: nextTitle,
+          updatedAt: new Date().toISOString(),
+          messages: combined,
+        };
+      }),
+    );
+  }
 
   async function prepareDocument(event) {
     event.preventDefault();
@@ -257,7 +580,7 @@ export default function App() {
       await request("/process/" + PROJECT_ID, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chunk_size: 1000, overlap_size: 150, do_reset: true }),
+        body: JSON.stringify({ chunk_size: 450, overlap_size: 80, do_reset: true }),
       });
 
       setStage("index");
@@ -267,15 +590,95 @@ export default function App() {
         body: JSON.stringify({ do_reset: 1 }),
       });
 
+      await fetchDocuments();
       setReady(true);
       setStage("ready");
       setBenchmarkResults({});
-      setMessages([{ role: "assistant", content: "تم تجهيز «" + file.name + "». اسأل عن الشركة أو المنتجات، وسأعرض المصدر والصفحة عند توفرهما.", sources: [] }]);
+      setFile(null);
+      if (fileInput.current) fileInput.current.value = "";
     } catch (requestError) {
       setError(requestError.message);
       setStage("error");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function reindexDocuments() {
+    if (documents.length === 0 || busy || docActionBusy) return;
+    setDocActionBusy(true);
+    setError("");
+    try {
+      setStage("process");
+      await request("/process/" + PROJECT_ID, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chunk_size: 450, overlap_size: 80, do_reset: true }),
+      });
+      setStage("index");
+      await request("/store/" + PROJECT_ID, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ do_reset: 1 }),
+      });
+      await fetchDocuments();
+      setStage("ready");
+    } catch (requestError) {
+      setError(requestError.message);
+      setStage("error");
+    } finally {
+      setDocActionBusy(false);
+    }
+  }
+
+  async function clearEmbeddingsOnly() {
+    if (docActionBusy || busy) return;
+    if (!window.confirm("مسح كل الـ Embeddings من Qdrant مع الإبقاء على الملفات المرفوعة؟")) return;
+    setDocActionBusy(true);
+    setError("");
+    try {
+      await request("/store/" + PROJECT_ID, { method: "DELETE" });
+      await fetchDocuments();
+      setReady(false);
+      setStage("idle");
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setDocActionBusy(false);
+    }
+  }
+
+  async function clearAllDocuments() {
+    if (docActionBusy || busy) return;
+    if (!window.confirm("حذف كل المستندات والمقاطع والـ Embeddings نهائيًا؟")) return;
+    setDocActionBusy(true);
+    setError("");
+    try {
+      await request("/documents/" + PROJECT_ID, { method: "DELETE" });
+      await fetchDocuments();
+      setReady(false);
+      setStage("idle");
+      setBenchmarkResults({});
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setDocActionBusy(false);
+    }
+  }
+
+  async function deleteSingleDocument(doc) {
+    if (docActionBusy || busy) return;
+    if (!window.confirm(`حذف «${doc.name}» وتحديث الفهرس؟`)) return;
+    setDocActionBusy(true);
+    setError("");
+    try {
+      await request("/documents/" + PROJECT_ID + "/" + doc.id, { method: "DELETE" });
+      await fetchDocuments();
+      setBenchmarkResults({});
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setDocActionBusy(false);
     }
   }
 
@@ -286,31 +689,30 @@ export default function App() {
     if (!extensionAllowed || !["application/pdf", "text/plain"].includes(selected.type)) {
       setError("نوع الملف غير مدعوم. اختر ملف PDF أو TXT.");
       setFile(null);
-      setReady(false);
-      setStage("idle");
       event.target.value = "";
       return;
     }
     if (selected.size === 0 || selected.size > 20 * 1024 * 1024) {
       setError("حجم الملف يجب أن يكون أكبر من صفر وألا يتجاوز 20 ميجابايت.");
       setFile(null);
-      setReady(false);
-      setStage("idle");
       event.target.value = "";
       return;
     }
     setFile(selected);
-    setReady(false);
-    setStage("idle");
     setError("");
   }
 
   async function sendQuestion(event) {
     event.preventDefault();
     const query = draft.trim();
-    if (!query || !ready || sending) return;
-    const history = messages.filter((message) => ["user", "assistant"].includes(message.role)).slice(-12).map(({ role, content }) => ({ role, content }));
-    setMessages((current) => [...current, { role: "user", content: query, sources: [] }]);
+    if (!query || !ready || sending || !activeChat) return;
+    const targetChatId = activeChat.id;
+    const history = activeChat.messages
+      .filter((message) => ["user", "assistant"].includes(message.role))
+      .slice(-12)
+      .map(({ role, content }) => ({ role, content }));
+
+    appendMessagesToChat(targetChatId, [{ role: "user", content: query, sources: [] }]);
     setDraft("");
     setError("");
     setSending(true);
@@ -320,7 +722,9 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query, limit: 5, conversation_history: history }),
       });
-      setMessages((current) => [...current, { role: "assistant", content: response.answer, sources: response.sources || [] }]);
+      appendMessagesToChat(targetChatId, [
+        { role: "assistant", content: response.answer, sources: response.sources || [] },
+      ]);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -359,9 +763,38 @@ export default function App() {
     setBenchmarkResults({});
   }
 
-  function clearChat() {
-    setMessages([]);
+  function startNewChat() {
     setError("");
+    if (activeChat && activeChat.messages.length === 0) {
+      setTimeout(() => document.querySelector(".composer textarea")?.focus(), 0);
+      return;
+    }
+    const fresh = createConversation();
+    setConversations((current) => [fresh, ...current]);
+    setActiveChatId(fresh.id);
+    setDraft("");
+    setTimeout(() => document.querySelector(".composer textarea")?.focus(), 0);
+  }
+
+  function selectChat(chatId) {
+    setActiveChatId(chatId);
+    setError("");
+    setTab("chat");
+  }
+
+  function deleteChat(chatId) {
+    setConversations((current) => {
+      const remaining = current.filter((item) => item.id !== chatId);
+      if (remaining.length === 0) {
+        const fresh = createConversation();
+        setActiveChatId(fresh.id);
+        return [fresh];
+      }
+      if (chatId === activeChat?.id) {
+        setActiveChatId(remaining[0].id);
+      }
+      return remaining;
+    });
   }
 
   function chooseSuggestion(value) {
@@ -370,12 +803,19 @@ export default function App() {
   }
 
   const activeStep = stage === "upload" ? 1 : stage === "process" ? 2 : stage === "index" ? 3 : 0;
-  const completed = stage === "ready";
+  const completed = ready || stage === "ready";
   const steps = useMemo(() => [
     { number: 1, title: "رفع المستند", detail: "حفظ الملف في مساحة المشروع" },
     { number: 2, title: "استخراج النص", detail: "تنظيف المحتوى وتقسيمه إلى مقاطع" },
     { number: 3, title: "الفهرسة الدلالية", detail: "إنشاء embeddings وتخزينها في Qdrant" },
   ], []);
+
+  const toolbarTitle =
+    tab === "chat"
+      ? "محادثة المستندات"
+      : tab === "documents"
+        ? "إدارة المستندات والفهرس"
+        : "تقييم جودة الإجابات";
 
   return (
     <div className="app-shell" dir="rtl">
@@ -386,6 +826,7 @@ export default function App() {
         </a>
         <nav className="main-nav" aria-label="التنقل الرئيسي">
           <button className={tab === "chat" ? "active" : ""} type="button" onClick={() => setTab("chat")}>المحادثة</button>
+          <button className={tab === "documents" ? "active" : ""} type="button" onClick={() => setTab("documents")}>المستندات <span>{documents.length}</span></button>
           <button className={tab === "evaluation" ? "active" : ""} type="button" onClick={() => setTab("evaluation")}>تقييم الإجابات <span>{benchmarkCases.length}</span></button>
         </nav>
         <div className="topbar-meta"><span className="online-dot" /> نسخة التقييم الفني <b>AI</b></div>
@@ -406,7 +847,7 @@ export default function App() {
           <aside className="sidebar">
             <section className="work-card knowledge-card">
               <div className="section-heading"><div><span className="section-kicker">مصادر المعرفة</span><h2>قاعدة الشركة</h2></div><span className="heading-icon">▤</span></div>
-              <p className="side-description">ارفع ملفًا موثقًا عن الشركة ليستخدمه المساعد في المحادثة واختبارات الجودة.</p>
+              <p className="side-description">ارفع ملف PDF أو TXT لإضافته إلى قاعدة المعرفة، أو أدر الملفات المفهرسة من تبويب المستندات.</p>
               <form onSubmit={prepareDocument}>
                 <label className={["dropzone", file && "has-file"].filter(Boolean).join(" ")} htmlFor="knowledge-file">
                   <input ref={fileInput} id="knowledge-file" type="file" accept=".pdf,.txt,application/pdf,text/plain" onChange={handleFileChange} />
@@ -414,7 +855,7 @@ export default function App() {
                   {file ? <><strong className="file-title">{file.name}</strong><small>{(file.size / 1024 / 1024).toFixed(2)} MB · جاهز للمعالجة</small></> : <><strong>اختر ملف المعرفة</strong><small>PDF أو TXT · الحد الأقصى 20 MB</small></>}
                 </label>
                 <button className="primary-button process-button" type="submit" disabled={!file || busy}>
-                  {busy ? <><span className="spinner" /> جارٍ تجهيز المحتوى...</> : completed ? "استبدال ملف المعرفة" : "رفع ومعالجة الملف"}
+                  {busy ? <><span className="spinner" /> جارٍ تجهيز المحتوى...</> : documents.length > 0 ? "إضافة ومعالجة الملف" : "رفع ومعالجة الملف"}
                   {!busy && <span>←</span>}
                 </button>
               </form>
@@ -422,7 +863,22 @@ export default function App() {
               <div className="workflow-list">
                 {steps.map((step) => <WorkflowStep key={step.number} {...step} active={activeStep === step.number} complete={completed || activeStep > step.number} />)}
               </div>
-              <div className={["knowledge-status", ready && "ready", busy && "busy"].filter(Boolean).join(" ")}><i /><div><strong>{ready ? "قاعدة المعرفة جاهزة" : busy ? "نعالج المستند الآن" : "لا يوجد مستند مفهرس"}</strong><span>{ready ? "المحادثة والاختبار متاحان" : busy ? "استخراج النص ثم الفهرسة" : "ارفع PDF أو TXT لبدء الاستخدام"}</span></div></div>
+              <div className={["knowledge-status", ready && "ready", busy && "busy"].filter(Boolean).join(" ")}>
+                <i />
+                <div>
+                  <strong>{ready ? "قاعدة المعرفة جاهزة" : busy ? "نعالج المستند الآن" : "لا يوجد مستند مفهرس"}</strong>
+                  <span>
+                    {ready
+                      ? `${documents.length} مستند · ${totalChunks} مقطع · ${indexedVectors} متجه`
+                      : busy
+                        ? "استخراج النص ثم الفهرسة"
+                        : "ارفع PDF أو TXT لبدء الاستخدام"}
+                  </span>
+                </div>
+              </div>
+              <button className="manage-docs-link" type="button" onClick={() => setTab("documents")}>
+                عرض المستندات ومسح الفهرس ←
+              </button>
               {error && <div className="error-box" role="alert"><strong>تعذر إكمال العملية</strong><span>{error}</span></div>}
               {file && <button className="change-file" type="button" onClick={() => { if (fileInput.current) fileInput.current.value = ""; fileInput.current?.click(); }} disabled={busy}>اختيار ملف آخر</button>}
             </section>
@@ -436,11 +892,48 @@ export default function App() {
           </aside>
 
           <div className="primary-content">
-            <div className="content-toolbar"><div><span className="toolbar-kicker">مركز المعرفة</span><strong>{tab === "chat" ? "محادثة المستندات" : "تقييم جودة الإجابات"}</strong></div><div className="toolbar-tags"><span>FastAPI</span><span>RAG</span><span>Qdrant</span></div></div>
+            <div className="content-toolbar"><div><span className="toolbar-kicker">مركز المعرفة</span><strong>{toolbarTitle}</strong></div><div className="toolbar-tags"><span>FastAPI</span><span>RAG</span><span>Qdrant</span></div></div>
             {tab === "chat" ? (
-              <ChatView ready={ready} messages={messages} sending={sending} draft={draft} setDraft={setDraft} onSend={sendQuestion} onClear={clearChat} chatEnd={chatEnd} onSuggestion={chooseSuggestion} />
+              <ChatView
+                ready={ready}
+                busy={busy}
+                conversations={conversations}
+                activeChat={activeChat}
+                sending={sending}
+                draft={draft}
+                setDraft={setDraft}
+                onSend={sendQuestion}
+                onNewChat={startNewChat}
+                onSelectChat={selectChat}
+                onDeleteChat={deleteChat}
+                chatEnd={chatEnd}
+                onSuggestion={chooseSuggestion}
+              />
+            ) : tab === "documents" ? (
+              <DocumentsView
+                documents={documents}
+                totalChunks={totalChunks}
+                indexedVectors={indexedVectors}
+                ready={ready}
+                busy={busy}
+                docActionBusy={docActionBusy}
+                onReindex={reindexDocuments}
+                onClearEmbeddings={clearEmbeddingsOnly}
+                onClearAllDocuments={clearAllDocuments}
+                onDeleteDocument={deleteSingleDocument}
+                onRefresh={fetchDocuments}
+              />
             ) : (
-              <EvaluationView ready={ready} results={benchmarkResults} selectedId={selectedCaseId} setSelectedId={setSelectedCaseId} onRun={runBenchmarkCase} onGrade={gradeCase} runningId={runningCaseId} onReset={resetBenchmark} />
+              <EvaluationView
+                ready={ready}
+                results={benchmarkResults}
+                selectedId={selectedCaseId}
+                setSelectedId={setSelectedCaseId}
+                onRun={runBenchmarkCase}
+                onGrade={gradeCase}
+                runningId={runningCaseId}
+                onReset={resetBenchmark}
+              />
             )}
           </div>
         </div>

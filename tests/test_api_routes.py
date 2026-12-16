@@ -2,13 +2,19 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 import unittest
 
+from datetime import datetime
 from bson.objectid import ObjectId
 from fastapi.testclient import TestClient
 import httpx
 from openai import AuthenticationError
 
 from app.core.config import Settings
-from app.core.dependencies import get_project_repository, get_rag_service
+from app.core.dependencies import (
+    get_asset_repository,
+    get_chunk_repository,
+    get_project_repository,
+    get_rag_service,
+)
 from app.core.enums import ResponseSignal
 from app.main import app
 from app.repositories.schemas import Project, RetrievedDocument
@@ -25,15 +31,47 @@ class _FakeProjectRepository:
 
 
 class _FakeRAGService:
-    def __init__(self, search_results=None, answer_payload=None):
+    def __init__(self, search_results=None, answer_payload=None, collection_info=None):
         self._search_results = search_results
         self._answer_payload = answer_payload
+        self._collection_info = collection_info
+        self.reset_calls = 0
 
     def search_vector_db_collection(self, project, query: str, limit: int = 5):
         return self._search_results
 
     def answer_question(self, project, query: str, limit: int = 10, conversation_history=None):
         return self._answer_payload
+
+    def get_vector_db_collection_info(self, project):
+        return self._collection_info
+
+    def reset_vector_db_collection(self, project):
+        self.reset_calls += 1
+        return True
+
+
+class _FakeAssetRepository:
+    def __init__(self, assets=None):
+        self._assets = assets or []
+
+    async def get_all_project_assets(self, asset_project_id, asset_type):
+        return self._assets
+
+    async def delete_assets_by_project_id(self, asset_project_id):
+        return len(self._assets)
+
+
+class _FakeChunkRepository:
+    def __init__(self, counts=None, total=0):
+        self._counts = counts or {}
+        self._total = total
+
+    async def count_chunks_by_asset(self, project_id):
+        return self._counts, self._total
+
+    async def delete_chunks_by_project_id(self, project_id):
+        return self._total
 
 
 class APIRoutesTests(unittest.TestCase):
@@ -52,6 +90,8 @@ class APIRoutesTests(unittest.TestCase):
             "/api/",
             "/api/upload/{project_id}",
             "/api/process/{project_id}",
+            "/api/documents/{project_id}",
+            "/api/documents/{project_id}/{asset_id}",
             "/api/store/{project_id}",
             "/api/info/{project_id}",
             "/api/search/{project_id}",
@@ -158,6 +198,56 @@ class APIRoutesTests(unittest.TestCase):
         self.assertIn("LLM provider error:", detail)
         self.assertNotIn("sk-secret12345", detail)
         self.assertIn("sk-***", detail)
+
+    def test_documents_endpoint_reports_ready_when_vectors_exist(self):
+        asset_id = ObjectId()
+        fake_asset = SimpleNamespace(
+            id=asset_id,
+            asset_name="abc123_knowledge.pdf",
+            asset_size=2048,
+            asset_pushed_at=None,
+        )
+        app.dependency_overrides[get_project_repository] = lambda: _FakeProjectRepository()
+        app.dependency_overrides[get_asset_repository] = lambda: _FakeAssetRepository([fake_asset])
+        app.dependency_overrides[get_chunk_repository] = lambda: _FakeChunkRepository(
+            counts={str(asset_id): 12},
+            total=12,
+        )
+        app.dependency_overrides[get_rag_service] = lambda: _FakeRAGService(
+            collection_info={"points_count": 12},
+        )
+
+        with TestClient(app) as client:
+            response = client.get("/api/documents/teckman-interview-demo")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["ready"])
+        self.assertEqual(body["indexed_vectors"], 12)
+        self.assertEqual(body["documents"][0]["name"], "knowledge.pdf")
+
+    def test_asset_default_timestamp_is_datetime_instance(self):
+        from app.repositories.schemas.asset import Asset
+
+        asset = Asset(
+            asset_project_id=ObjectId(),
+            asset_type="file",
+            asset_name="abc_doc.pdf",
+            asset_size=100,
+        )
+        self.assertIsInstance(asset.asset_pushed_at, datetime)
+
+    def test_delete_store_clears_vector_index_only(self):
+        fake_rag = _FakeRAGService()
+        app.dependency_overrides[get_project_repository] = lambda: _FakeProjectRepository()
+        app.dependency_overrides[get_rag_service] = lambda: fake_rag
+
+        with TestClient(app) as client:
+            response = client.delete("/api/store/teckman-interview-demo")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(fake_rag.reset_calls, 1)
+        self.assertEqual(response.json()["Signal"], "vector_index_cleared")
 
 
 if __name__ == "__main__":

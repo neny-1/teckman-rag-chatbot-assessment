@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, UploadFile, status
+from datetime import datetime
+from pathlib import Path
+from bson.objectid import ObjectId
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from fastapi.responses import JSONResponse
 from app.core.enums import ResponseSignal, AssetTypeEnum
 import aiofiles  
@@ -10,10 +13,13 @@ from app.core.dependencies import (
     get_chunk_repository,
     get_file_service,
     get_project_repository,
+    get_rag_service,
     validate_project_id,
 )
 from app.services.files import FileService
 from app.services.ingestion import DocumentIngestionService
+from app.services.projects import ProjectFilesService
+from app.services.rag import RAGService
 from app.api.schemas.process_request import ProcessRequest
 from app.repositories.mongo import AssetRepository, ChunkRepository, ProjectRepository
 from app.repositories.schemas import DataChunks, Asset
@@ -195,4 +201,122 @@ async def process_endpoint(
             "processed_files": no_files
         }
     )
+
+
+@data_router.get("/documents/{project_id}")
+async def list_project_documents(
+    project_id: str = Depends(validate_project_id),
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    asset_repository: AssetRepository = Depends(get_asset_repository),
+    chunk_repository: ChunkRepository = Depends(get_chunk_repository),
+    rag_service: RAGService = Depends(get_rag_service),
+):
+    """Return uploaded documents, chunk counts, and Qdrant index readiness for a project."""
+    project = await project_repository.get_project_or_create_one(project_id=project_id)
+    assets = await asset_repository.get_all_project_assets(
+        asset_project_id=project.id,
+        asset_type=AssetTypeEnum.FILE.value,
+    )
+    chunk_counts, total_chunks = await chunk_repository.count_chunks_by_asset(project_id=project.id)
+    collection_info = rag_service.get_vector_db_collection_info(project=project)
+    indexed_vectors = int((collection_info or {}).get("points_count") or 0)
+
+    documents = [
+        {
+            "id": str(asset.id),
+            "file_id": asset.asset_name,
+            "name": asset.asset_name.split("_", 1)[-1],
+            "size_bytes": asset.asset_size or 0,
+            "chunks_count": chunk_counts.get(str(asset.id), 0),
+            "uploaded_at": asset.asset_pushed_at.isoformat() if isinstance(asset.asset_pushed_at, datetime) else None,
+        }
+        for asset in reversed(assets)
+    ]
+
+    return {
+        "project_id": project_id,
+        "documents": documents,
+        "total_chunks": total_chunks,
+        "indexed_vectors": indexed_vectors,
+        "ready": indexed_vectors > 0,
+    }
+
+
+@data_router.delete("/documents/{project_id}")
+async def clear_project_documents(
+    project_id: str = Depends(validate_project_id),
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    asset_repository: AssetRepository = Depends(get_asset_repository),
+    chunk_repository: ChunkRepository = Depends(get_chunk_repository),
+    rag_service: RAGService = Depends(get_rag_service),
+):
+    """Delete all uploaded files, chunks, and Qdrant embeddings for a project."""
+    project = await project_repository.get_project_or_create_one(project_id=project_id)
+    rag_service.reset_vector_db_collection(project=project)
+    deleted_chunks = await chunk_repository.delete_chunks_by_project_id(project_id=project.id)
+    deleted_assets = await asset_repository.delete_assets_by_project_id(asset_project_id=project.id)
+
+    project_dir = Path(ProjectFilesService().get_project_path(project_id=project_id))
+    if project_dir.exists():
+        for file_path in project_dir.iterdir():
+            if file_path.is_file():
+                file_path.unlink(missing_ok=True)
+
+    return {
+        "signal": "project_documents_cleared",
+        "deleted_assets": deleted_assets,
+        "deleted_chunks": deleted_chunks,
+    }
+
+
+@data_router.delete("/documents/{project_id}/{asset_id}")
+async def delete_project_document(
+    asset_id: str,
+    project_id: str = Depends(validate_project_id),
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    asset_repository: AssetRepository = Depends(get_asset_repository),
+    chunk_repository: ChunkRepository = Depends(get_chunk_repository),
+    rag_service: RAGService = Depends(get_rag_service),
+):
+    """Delete one uploaded document, its chunks, and refresh the vector index."""
+    if not ObjectId.is_valid(asset_id):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid asset_id format.",
+        )
+
+    project = await project_repository.get_project_or_create_one(project_id=project_id)
+    asset = await asset_repository.get_asset_by_id(asset_project_id=project.id, asset_id=asset_id)
+    if asset is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found.",
+        )
+
+    project_dir = Path(ProjectFilesService().get_project_path(project_id=project_id))
+    file_path = project_dir / asset.asset_name
+    if file_path.is_file():
+        file_path.unlink(missing_ok=True)
+
+    deleted_chunks = await chunk_repository.delete_chunks_by_asset_id(
+        project_id=project.id,
+        asset_id=asset.id,
+    )
+    await asset_repository.delete_asset_by_id(asset_project_id=project.id, asset_id=asset.id)
+    ok, indexed_vectors = await rag_service.index_project_from_repository(
+        project=project,
+        chunk_repository=chunk_repository,
+        do_reset=True,
+    )
+    if not ok:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Deleted document, but failed to refresh vector index.",
+        )
+
+    return {
+        "signal": "document_deleted",
+        "deleted_chunks": deleted_chunks,
+        "indexed_vectors": indexed_vectors,
+    }
   

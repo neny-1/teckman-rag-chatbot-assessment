@@ -11,7 +11,7 @@ class Asset(BaseModel):
     asset_name: str = Field(..., min_length=1) 
     asset_size: int = Field(ge=0, default=None) #size in mb of file and it must be grater than 0
     asset_config: dict = Field(default=None) # configuration of the asset and it will be optional 
-    asset_pushed_at: datetime = Field(default=datetime.utcnow) # time of the asset pushed to the database 
+    asset_pushed_at: datetime = Field(default_factory=datetime.utcnow) # time of the asset pushed to the database 
 
     class Config:
         arbitrary_types_allowed = True

@@ -11,7 +11,6 @@ from app.api.schemas.nlp import PushRequest, SearchRequest
 from app.repositories.mongo import ChunkRepository, ProjectRepository
 from app.services.rag import RAGService
 import logging
-import uuid
 logger = logging.getLogger('uvicorn.error')
 
 nlp_router = APIRouter()
@@ -33,50 +32,45 @@ async def index_project(
                 "Signal":ResponseSignal.PROJECT_NOT_FOUND.value
             })
 
-    has_records = True
-    page_no = 1
-    inserted_items_count = 0
-
-    while has_records:
-
-        # get all chunks for this project id =>use pagination
-        page_chunks = await chunk_repository.get_project_chunks(project_id=project.id,page_num=page_no)
-        if len(page_chunks):
-            page_no += 1
-        if not page_chunks or len(page_chunks) == 0:
-            has_records = False
-            break
-
-        chunks_ids = [
-            str(uuid.uuid5(
-                uuid.NAMESPACE_URL,
-                f"{project.project_id}:{chunk.id}",
-            ))
-            for chunk in page_chunks
-        ]
-        
-        # store chunks or index into vector db
-        inserted = rag_service.index_into_vector_db(
-            project=project,
-            chunks_ids=chunks_ids,
-            data_chunks=page_chunks,
-        # Reset only on the first page. Resetting every batch would erase
-        # chunks indexed from the previous page.
-        do_reset=bool(push_request.do_reset and inserted_items_count == 0)
+    ok, inserted_items_count = await rag_service.index_project_from_repository(
+        project=project,
+        chunk_repository=chunk_repository,
+        do_reset=bool(push_request.do_reset),
+    )
+    if not ok:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={
+                "Signal": ResponseSignal.INSERT_INTO_VECTOR_DB_FAILED.value
+            },
         )
-
-        if not inserted:
-            return JSONResponse(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                content={
-                    "Signal":ResponseSignal.INSERT_INTO_VECTOR_DB_FAILED.value
-                })
-        inserted_items_count += len(page_chunks)
     return JSONResponse(
         content={
             "Signal":ResponseSignal.INSERT_INTO_VECTOR_DB_SUCCESS.value,
             "inserted_items_count":inserted_items_count
         })
+
+@nlp_router.delete("/store/{project_id}")
+async def clear_project_embeddings(
+    project_id: str = Depends(validate_project_id),
+    project_repository: ProjectRepository = Depends(get_project_repository),
+    rag_service: RAGService = Depends(get_rag_service),
+):
+    """Clear only Qdrant vector embeddings for a project while keeping uploaded files/chunks."""
+    project = await project_repository.get_project_or_create_one(project_id=project_id)
+    if not project:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"Signal": ResponseSignal.PROJECT_NOT_FOUND.value},
+        )
+
+    rag_service.reset_vector_db_collection(project=project)
+    return JSONResponse(
+        content={
+            "Signal": "vector_index_cleared",
+            "project_id": project_id,
+        }
+    )
 
 @nlp_router.get("/info/{project_id}") # endpoint
 async def get_project_index_info(

@@ -67,6 +67,27 @@ class ChunkRepository(MongoRepository):
         })
         
         return result.deleted_count
+
+    async def delete_chunks_by_asset_id(self, project_id: ObjectId, asset_id: ObjectId) -> int:
+        result = await self.collection.delete_many({
+            "chunk_project_id": project_id,
+            "chunk_asset_id": asset_id,
+        })
+        return result.deleted_count
+
+    async def count_chunks_by_asset(self, project_id: ObjectId) -> tuple[dict[str, int], int]:
+        pipeline = [
+            {"$match": {"chunk_project_id": project_id}},
+            {"$group": {"_id": "$chunk_asset_id", "count": {"$sum": 1}}},
+        ]
+        counts: dict[str, int] = {}
+        total = 0
+        async for row in self.collection.aggregate(pipeline):
+            count = int(row["count"])
+            total += count
+            if row["_id"] is not None:
+                counts[str(row["_id"])] = count
+        return counts, total
     
     async def get_project_chunks(self,project_id:ObjectId,page_num:int=1,page_size:int=50)->list:
         records = await self.collection.find({

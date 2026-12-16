@@ -24,13 +24,17 @@ class Settings(BaseSettings):
 
     OPENAI_API_KEY: Optional[str] = None
     OPENAI_API_URL: Optional[str] = None
+    GENERATION_API_KEY: Optional[str] = None
+    GENERATION_API_URL: Optional[str] = None
+    EMBEDDING_API_KEY: Optional[str] = None
+    EMBEDDING_API_URL: Optional[str] = None
     COHERE_API_KEY: Optional[str] = None
 
     GENERATION_BACKEND: str = "OPENAI"
-    EMBEDDING_BACKEND: str = "OPENAI"
+    EMBEDDING_BACKEND: str = "FASTEMBED"
     GENERATION_MODEL_ID: Optional[str] = None
-    EMBEDDING_MODEL_ID: str = "text-embedding-3-small"
-    EMBEDDING_MODEL_SIZE: int = 1536
+    EMBEDDING_MODEL_ID: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    EMBEDDING_MODEL_SIZE: int = 384
 
     INPUT_DEFAULT_MAX_CHARACTERS: int = 8000
     GENERATION_DEFAULT_OUTPUT_TOKENS: int = 700

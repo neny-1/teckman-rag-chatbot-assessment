@@ -58,3 +58,23 @@ class AssetRepository(MongoRepository):
             return Asset(**record)
         
         return None
+
+    async def get_asset_by_id(self, asset_project_id, asset_id: str) -> Asset | None:
+        record = await self.collection.find_one({
+            "_id": ObjectId(asset_id) if isinstance(asset_id, str) else asset_id,
+            "asset_project_id": ObjectId(asset_project_id) if isinstance(asset_project_id, str) else asset_project_id,
+        })
+        return Asset(**record) if record else None
+
+    async def delete_asset_by_id(self, asset_project_id, asset_id: str) -> int:
+        result = await self.collection.delete_one({
+            "_id": ObjectId(asset_id) if isinstance(asset_id, str) else asset_id,
+            "asset_project_id": ObjectId(asset_project_id) if isinstance(asset_project_id, str) else asset_project_id,
+        })
+        return result.deleted_count
+
+    async def delete_assets_by_project_id(self, asset_project_id) -> int:
+        result = await self.collection.delete_many({
+            "asset_project_id": ObjectId(asset_project_id) if isinstance(asset_project_id, str) else asset_project_id,
+        })
+        return result.deleted_count
