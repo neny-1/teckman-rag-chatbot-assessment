@@ -1,6 +1,10 @@
-from pydantic import BaseModel,Field,validator
+from pydantic import BaseModel, Field, validator
 from typing import Optional
+import re
 from bson.objectid import ObjectId
+
+PROJECT_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+
 
 # validate the project_id
 class Project (BaseModel):
@@ -10,8 +14,8 @@ class Project (BaseModel):
     
     @validator("project_id")
     def validate_project_id(cls,value):
-        if not value.isalnum(): # check if the project_id is alphanumeric or not 
-            raise ValueError("Project_id must be alphanumeric")
+        if not PROJECT_ID_PATTERN.fullmatch(value):
+            raise ValueError("project_id must contain only letters, numbers, hyphens, or underscores")
         return value
     
     # to avoid error of miss understnding in type of the _id here => _id:Optional[ObjectId]  so allow if there is error in type

@@ -1,10 +1,13 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+import re
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from motor.motor_asyncio import AsyncIOMotorClient
+from openai import OpenAIError
 
 from app.api.routes import base, data, nlp
 from app.core.config import Settings, get_settings
@@ -72,6 +75,31 @@ app.add_middleware(
 app.include_router(base.base_router, prefix="/api")
 app.include_router(data.data_router, prefix="/api")
 app.include_router(nlp.nlp_router, prefix="/api")
+
+_KEY_REDACTION_PATTERN = re.compile(r"\bsk-[A-Za-z0-9_*-]+")
+
+
+def _extract_llm_error_message(exc: OpenAIError) -> str:
+    body = getattr(exc, "body", None)
+    raw = None
+    if isinstance(body, dict):
+        err = body.get("error")
+        if isinstance(err, dict):
+            raw = err.get("message")
+        raw = raw or body.get("message")
+    message = str(raw or exc)
+    return _KEY_REDACTION_PATTERN.sub("sk-***", message)
+
+
+@app.exception_handler(OpenAIError)
+async def handle_openai_error(_request: Request, exc: OpenAIError):
+    """Return actionable provider error details to the UI instead of an opaque 500."""
+    upstream_status = getattr(exc, "status_code", None)
+    status_code = upstream_status if upstream_status in {400, 401, 403, 404, 429} else 502
+    return JSONResponse(
+        status_code=status_code,
+        content={"detail": f"LLM provider error: {_extract_llm_error_message(exc)}"},
+    )
 
 # Vite writes the production React build here. API routes are registered first,
 # so this catch-all static mount only handles the UI and its assets.

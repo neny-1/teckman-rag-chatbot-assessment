@@ -1,10 +1,21 @@
 """FastAPI dependency providers for shared application resources."""
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request, status
 
 from app.repositories.mongo import AssetRepository, ChunkRepository, ProjectRepository
+from app.repositories.schemas.project import PROJECT_ID_PATTERN
 from app.services.files import FileService
 from app.services.rag import RAGService
+
+
+def validate_project_id(project_id: str) -> str:
+    """Validate path project_id early so malformed IDs return 422 instead of 500."""
+    if not PROJECT_ID_PATTERN.fullmatch(project_id):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid project_id: use only letters, numbers, hyphens (-), or underscores (_).",
+        )
+    return project_id
 
 
 def _get_app_attr(request: Request, name: str):

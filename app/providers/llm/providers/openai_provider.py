@@ -95,7 +95,17 @@ class OpenAIProvider(LLMInterface):
             self.logger.error("Error while embedding text batch with OpenAI")
             return None
 
-        ordered_items = sorted(response.data, key=lambda item: getattr(item, "index", 0))
+        ordered_items = [
+            item
+            for _, item in sorted(
+                enumerate(response.data),
+                key=lambda pair: (
+                    pair[1].index
+                    if getattr(pair[1], "index", None) is not None
+                    else pair[0]
+                ),
+            )
+        ]
         vectors = [item.embedding for item in ordered_items]
         if any(not vector for vector in vectors):
             self.logger.error("Received empty embedding in OpenAI batch response")

@@ -253,6 +253,28 @@ class VectorIndexingAndRetrievalTests(unittest.TestCase):
         self.assertEqual(recorded["input"], ["first", "secon"])
         self.assertEqual(vectors, [[0.1, 0.1, 0.1], [0.2, 0.2, 0.2]])
 
+    def test_openai_provider_batch_embeddings_handle_none_indices(self):
+        provider = OpenAIProvider(api_key="test-key", default_input_max_characters=20)
+        provider.set_embedding_model("gemini-embedding-001", 3)
+        provider.client = SimpleNamespace(
+            embeddings=SimpleNamespace(
+                create=lambda model, input: SimpleNamespace(
+                    data=[
+                        SimpleNamespace(index=None, embedding=[0.1, 0.2, 0.3]),
+                        SimpleNamespace(index=None, embedding=[0.4, 0.5, 0.6]),
+                    ]
+                )
+            )
+        )
+        vectors = provider.embed_texts(["alpha", "beta"])
+        self.assertEqual(vectors, [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]])
+
+    def test_project_id_allows_hyphens_and_rejects_path_traversal(self):
+        valid = Project(project_id="teckman-interview-demo")
+        self.assertEqual(valid.project_id, "teckman-interview-demo")
+        with self.assertRaises(ValueError):
+            Project(project_id="../escape")
+
 
 if __name__ == "__main__":
     unittest.main()

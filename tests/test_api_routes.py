@@ -4,6 +4,8 @@ import unittest
 
 from bson.objectid import ObjectId
 from fastapi.testclient import TestClient
+import httpx
+from openai import AuthenticationError
 
 from app.core.config import Settings
 from app.core.dependencies import get_project_repository, get_rag_service
@@ -117,6 +119,45 @@ class APIRoutesTests(unittest.TestCase):
             response.json()["Signal"],
             ResponseSignal.VECTOR_SEARCH_FAILED.value,
         )
+
+    def test_invalid_project_id_returns_422_validation_error(self):
+        app.dependency_overrides[get_project_repository] = lambda: _FakeProjectRepository()
+        app.dependency_overrides[get_rag_service] = lambda: _FakeRAGService()
+
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/search/bad!id",
+                json={"query": "hello", "limit": 3},
+            )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Invalid project_id", response.json()["detail"])
+
+    def test_openai_error_returns_clean_status_and_redacts_keys(self):
+        class _FailingRAGService:
+            def answer_question(self, **kwargs):
+                req = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+                resp = httpx.Response(401, request=req)
+                raise AuthenticationError(
+                    "Invalid key",
+                    response=resp,
+                    body={"error": {"message": "Incorrect API key: sk-secret12345"}},
+                )
+
+        app.dependency_overrides[get_project_repository] = lambda: _FakeProjectRepository()
+        app.dependency_overrides[get_rag_service] = lambda: _FailingRAGService()
+
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/answer/teckman-interview-demo",
+                json={"query": "What is inside?", "limit": 3},
+            )
+
+        self.assertEqual(response.status_code, 401)
+        detail = response.json()["detail"]
+        self.assertIn("LLM provider error:", detail)
+        self.assertNotIn("sk-secret12345", detail)
+        self.assertIn("sk-***", detail)
 
 
 if __name__ == "__main__":

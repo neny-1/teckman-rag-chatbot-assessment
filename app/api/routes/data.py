@@ -10,6 +10,7 @@ from app.core.dependencies import (
     get_chunk_repository,
     get_file_service,
     get_project_repository,
+    validate_project_id,
 )
 from app.services.files import FileService
 from app.services.ingestion import DocumentIngestionService
@@ -23,8 +24,8 @@ data_router = APIRouter()
 
 @data_router.post("/upload/{project_id}") # endpoint
 async def upload_data(
-    project_id: str,
     file: UploadFile,
+    project_id: str = Depends(validate_project_id),
     app_settings: Settings = Depends(get_settings),
     project_repository: ProjectRepository = Depends(get_project_repository),
     asset_repository: AssetRepository = Depends(get_asset_repository),
@@ -82,8 +83,8 @@ async def upload_data(
 # new endpoint
 @data_router.post("/process/{project_id}")
 async def process_endpoint(
-    project_id: str,
     process_request: ProcessRequest,
+    project_id: str = Depends(validate_project_id),
     project_repository: ProjectRepository = Depends(get_project_repository),
     asset_repository: AssetRepository = Depends(get_asset_repository),
     chunk_repository: ChunkRepository = Depends(get_chunk_repository),

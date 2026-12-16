@@ -4,6 +4,7 @@ from app.core.dependencies import (
     get_chunk_repository,
     get_project_repository,
     get_rag_service,
+    validate_project_id,
 )
 from app.core.enums import ResponseSignal
 from app.api.schemas.nlp import PushRequest, SearchRequest
@@ -17,8 +18,8 @@ nlp_router = APIRouter()
 
 @nlp_router.post("/store/{project_id}") # endpoint
 async def index_project(
-    project_id: str,
     push_request: PushRequest,
+    project_id: str = Depends(validate_project_id),
     project_repository: ProjectRepository = Depends(get_project_repository),
     chunk_repository: ChunkRepository = Depends(get_chunk_repository),
     rag_service: RAGService = Depends(get_rag_service),
@@ -79,7 +80,7 @@ async def index_project(
 
 @nlp_router.get("/info/{project_id}") # endpoint
 async def get_project_index_info(
-    project_id: str,
+    project_id: str = Depends(validate_project_id),
     project_repository: ProjectRepository = Depends(get_project_repository),
     rag_service: RAGService = Depends(get_rag_service),
 ):
@@ -102,8 +103,8 @@ async def get_project_index_info(
 
 @nlp_router.post("/search/{project_id}") # endpoint
 async def search_project(
-    project_id: str,
     search_request: SearchRequest,
+    project_id: str = Depends(validate_project_id),
     project_repository: ProjectRepository = Depends(get_project_repository),
     rag_service: RAGService = Depends(get_rag_service),
 ):
@@ -136,8 +137,8 @@ async def search_project(
     
 @nlp_router.post("/answer/{project_id}") # endpoint
 async def answer_project(
-    project_id: str,
     search_request: SearchRequest,
+    project_id: str = Depends(validate_project_id),
     project_repository: ProjectRepository = Depends(get_project_repository),
     rag_service: RAGService = Depends(get_rag_service),
 ):
