@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import benchmarkCases from "./data/benchmarkCases.json";
+import assistantAvatar from "../../docs/teckman-ai-bot-avatar.png";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 const PROJECT_ID = "teckman-interview-demo";
@@ -22,8 +23,14 @@ async function request(path, options = {}) {
   if (!response.ok) {
     const detail = Array.isArray(payload.detail)
       ? payload.detail.map((item) => item.msg).join("؛ ")
-      : payload.detail || payload.signal || payload.Signal;
-    throw new Error(detail || "فشل الطلب (" + response.status + ")");
+      : typeof payload.detail === "string"
+        ? payload.detail
+        : payload.signal || payload.Signal;
+    const requestError = new Error(detail || "فشل الطلب (" + response.status + ")");
+    requestError.status = response.status;
+    requestError.signal = payload.signal;
+    requestError.payload = payload;
+    throw requestError;
   }
   return payload;
 }
@@ -517,7 +524,7 @@ function ChatView({
         <div className="chat-main">
           <div className="card-topline">
             <div className="assistant-identity">
-              <div className="assistant-icon"><span>ت</span><i /></div>
+              <div className="assistant-icon"><img src={assistantAvatar} alt="" /><i /></div>
               <div>
                 <h2>مساعد تيكمان الذكي</h2>
                 <p>محادثة طبيعية، ومعلومات الشركة موثقة بمصادرها</p>
@@ -531,7 +538,7 @@ function ChatView({
           <div className="conversation" ref={conversationRef} aria-live="polite">
             {messages.length === 0 ? (
               <div className="empty-state">
-                <div className="empty-symbol">✳</div>
+                <div className="empty-symbol"><img src={assistantAvatar} alt="" /></div>
                 <h3>{ready ? "ابدأ بسؤال عن تيكمان" : "ارفع ملف المعرفة للبدء"}</h3>
                 <p>{ready ? "المستندات مفهرسة وجاهزة. اكتب سؤالك أو اختر من الاقتراحات التالية." : "بعد رفع ملف PDF أو TXT ومعالجته، يمكنك طرح الأسئلة وحفظ المحادثات."}</p>
                 <div className="suggestion-row">
@@ -542,7 +549,7 @@ function ChatView({
               </div>
             ) : messages.map((message, index) => (
               <article className={["message", message.role === "user" ? "user-message" : "assistant-message"].join(" ")} key={message.role + "-" + index}>
-                {message.role === "assistant" && <div className="message-mark">ت</div>}
+                {message.role === "assistant" && <div className="message-mark"><img src={assistantAvatar} alt="" /></div>}
                 <div className="message-body">
                   <div className="message-label">{message.role === "user" ? "أنت" : "مساعد تيكمان الذكي"}<span>•</span>{message.role === "user" ? "رسالتك" : message.sources?.length ? "إجابة موثقة" : message.route === "out_of_scope" ? "خارج نطاق تيكمان" : message.route === "company" ? "عن تيكمان" : "محادثة"}</div>
                   {message.role === "assistant" ? (
@@ -553,7 +560,7 @@ function ChatView({
                 </div>
               </article>
             ))}
-            {sending && <div className="message assistant-message"><div className="message-mark">ت</div><div className="message-body"><div className="message-label">مساعد تيكمان الذكي<span>•</span>يجهز ردًا</div><div className="message-bubble typing"><i /><i /><i /></div></div></div>}
+            {sending && <div className="message assistant-message"><div className="message-mark"><img src={assistantAvatar} alt="" /></div><div className="message-body"><div className="message-label">مساعد تيكمان الذكي<span>•</span>يجهز ردًا</div><div className="message-bubble typing"><i /><i /><i /></div></div></div>}
           </div>
 
           <form className="composer" onSubmit={onSend}>
@@ -1127,13 +1134,14 @@ export default function App() {
     if (!file || busy) return;
     setBusy(true);
     setError("");
-    setReady(false);
+    setNotice(null);
 
     try {
       setStage("upload");
       const form = new FormData();
       form.append("file", file);
       await request("/upload/" + PROJECT_ID, { method: "POST", body: form });
+      setReady(false);
 
       setStage("process");
       await request("/process/" + PROJECT_ID, {
@@ -1156,6 +1164,18 @@ export default function App() {
       setFile(null);
       if (fileInput.current) fileInput.current.value = "";
     } catch (requestError) {
+      if (requestError.status === 409 && requestError.signal === "duplicate_file") {
+        const duplicateName = requestError.payload?.existing_document || file?.name || "الملف";
+        setNotice({
+          tone: "warning",
+          title: "الملف مرفوع بالفعل",
+          detail: `«${duplicateName}» موجود بالفعل في قاعدة المعرفة، ولم تتم إضافة نسخة مكررة.`,
+        });
+        setFile(null);
+        if (fileInput.current) fileInput.current.value = "";
+        setStage(ready ? "ready" : "idle");
+        return;
+      }
       setError(requestError.message);
       setStage("error");
     } finally {
@@ -1453,7 +1473,7 @@ export default function App() {
           <button className={tab === "evaluation" ? "active" : ""} type="button" onClick={() => setTab("evaluation")}>تقييم الإجابات <span>{benchmarkCases.length}</span></button>
           <button className={tab === "admin" ? "active" : ""} type="button" onClick={() => setTab("admin")}>الإدارة والمراقبة <span>{documents.length}</span></button>
         </nav>
-        <div className="topbar-meta"><span className="online-dot" /> نسخة التقييم الفني <b>AI</b></div>
+        <div className="topbar-meta"><span className="online-dot" /> نسخة التقييم الفني <img className="bot-avatar-mini" src={assistantAvatar} alt="شعار مساعد تيكمان الذكي" /></div>
       </header>
 
       <main className="page-wrap" id="home">
