@@ -2,7 +2,7 @@
 
 from fastapi import Depends, HTTPException, Request, status
 
-from app.repositories.mongo import AssetRepository, ChunkRepository, ProjectRepository
+from app.repositories.mongo import AssetRepository, ChunkRepository, ProjectRepository, UsageRepository
 from app.repositories.schemas.project import PROJECT_ID_PATTERN
 from app.services.files import FileService
 from app.services.rag import RAGService
@@ -52,6 +52,11 @@ async def get_asset_repository(db_client=Depends(get_db_client)) -> AssetReposit
 async def get_chunk_repository(db_client=Depends(get_db_client)) -> ChunkRepository:
     """Provide an initialized ChunkRepository for MongoDB operations."""
     return await ChunkRepository.create_instance(db_client=db_client)
+
+
+def get_usage_repository(db_client=Depends(get_db_client)) -> UsageRepository:
+    """Provide the privacy-minimized LLM usage repository."""
+    return UsageRepository(db_client=db_client)
 
 
 def get_file_service() -> FileService:

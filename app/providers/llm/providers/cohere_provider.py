@@ -38,21 +38,31 @@ class CoHereProvider(LLMInterface):
 
     def generate_text(self, prompt: str, chat_history: list=[], max_output_tokens: int=None,
                             temperature: float = None):
+        text, _ = self.generate_text_with_usage(
+            prompt=prompt,
+            chat_history=chat_history,
+            max_output_tokens=max_output_tokens,
+            temperature=temperature,
+        )
+        return text
+
+    def generate_text_with_usage(self, prompt: str, chat_history: list=None, max_output_tokens: int=None,
+                                 temperature: float=None):
 
         if not self.client:
             self.logger.error("CoHere client was not set")
-            return None
+            return None, self._unavailable_usage()
 
         if not self.generation_model_id:
             self.logger.error("Generation model for CoHere was not set")
-            return None
+            return None, self._unavailable_usage()
         
-        max_output_tokens = max_output_tokens if max_output_tokens else self.default_generation_max_output_tokens
-        temperature = temperature if temperature else self.default_generation_temperature
+        max_output_tokens = max_output_tokens if max_output_tokens is not None else self.default_generation_max_output_tokens
+        temperature = temperature if temperature is not None else self.default_generation_temperature
 
         response = self.client.chat(
             model = self.generation_model_id,
-            chat_history = chat_history,
+            chat_history = chat_history or [],
             message = self.process_text(prompt),
             temperature = temperature,
             max_tokens = max_output_tokens
@@ -60,9 +70,47 @@ class CoHereProvider(LLMInterface):
 
         if not response or not response.text:
             self.logger.error("Error while generating text with CoHere")
-            return None
+            return None, self._unavailable_usage()
         
-        return response.text
+        usage = getattr(response, "usage", None)
+        meta = getattr(response, "meta", None)
+        token_usage = self._get(usage, "tokens") or self._get(meta, "tokens")
+        billed_units = self._get(meta, "billed_units")
+        input_tokens = self._get(token_usage, "input_tokens")
+        output_tokens = self._get(token_usage, "output_tokens")
+        if input_tokens is None:
+            input_tokens = self._get(billed_units, "input_tokens")
+        if output_tokens is None:
+            output_tokens = self._get(billed_units, "output_tokens")
+        available = input_tokens is not None and output_tokens is not None
+        input_tokens = int(input_tokens or 0)
+        output_tokens = int(output_tokens or 0)
+        return response.text, {
+            "prompt_tokens": input_tokens,
+            "completion_tokens": output_tokens,
+            "total_tokens": input_tokens + output_tokens,
+            "reported_calls": 1 if available else 0,
+            "unreported_calls": 0 if available else 1,
+            "available": available,
+            "model": self.generation_model_id,
+            "provider": "cohere",
+        }
+
+    @staticmethod
+    def _get(value, key):
+        return value.get(key) if isinstance(value, dict) else getattr(value, key, None)
+
+    @staticmethod
+    def _unavailable_usage():
+        return {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "reported_calls": 0,
+            "unreported_calls": 1,
+            "available": False,
+            "provider": "cohere",
+        }
     
     def embed_text(self, text: str, document_type: str = None):
         if not self.client:

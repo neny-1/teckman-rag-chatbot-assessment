@@ -1,7 +1,10 @@
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MAX_CHAT_HISTORY_MESSAGES = 24
 
 
 class Settings(BaseSettings):
@@ -45,6 +48,7 @@ class Settings(BaseSettings):
     INPUT_DEFAULT_MAX_CHARACTERS: int = 8000
     GENERATION_DEFAULT_OUTPUT_TOKENS: int = 700
     GENERATION_DEFAULT_TEMPERATURE: float = 0.30
+    CHAT_HISTORY_MAX_MESSAGES: int = Field(default=6, ge=0, le=MAX_CHAT_HISTORY_MESSAGES)
     RAG_MIN_RELEVANCE_SCORE: float = 0.30
 
     VECTOR_DB_BACKEND: str = "QDRANT"

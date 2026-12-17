@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from motor.motor_asyncio import AsyncIOMotorClient
 from openai import OpenAIError
 
-from app.api.routes import base, data, nlp
+from app.api.routes import base, data, monitoring, nlp
 from app.core.config import Settings, get_settings
 from app.prompts.template_parser import TemplateParser
 from app.providers.llm.factory import LLMProviderFactory
@@ -23,46 +23,47 @@ async def lifespan(application: FastAPI):
     """Initialize database, LLM, vector store, and prompt templates for app lifetime."""
     settings: Settings = get_settings()
     mongo_conn = AsyncIOMotorClient(settings.MONGODB_URL)
-    db_client = mongo_conn[settings.MONGODB_DATABASE]
-
-    llm_provider_factory = LLMProviderFactory(settings)
-    vectordb_provider_factory = VectorDBProviderFactory(settings)
-
-    generation_client = llm_provider_factory.create(
-        provider=settings.GENERATION_BACKEND,
-        role="generation",
-    )
-    generation_client.set_generation_model(model_id=settings.GENERATION_MODEL_ID)
-
-    embedding_client = llm_provider_factory.create(
-        provider=settings.EMBEDDING_BACKEND,
-        role="embedding",
-    )
-    embedding_client.set_embedding_model(
-        model_id=settings.EMBEDDING_MODEL_ID,
-        embedding_size=settings.EMBEDDING_MODEL_SIZE,
-    )
-
-    vectordb_client = vectordb_provider_factory.create(provider=settings.VECTOR_DB_BACKEND)
-    vectordb_client.connect()
-
-    template_parser = TemplateParser(
-        language=settings.PRIMARY_LANG,
-        default_language=settings.DEFAULT_LANG,
-    )
-
-    application.state.mongo_conn = mongo_conn
-    application.state.db_client = db_client
-    application.state.generation_client = generation_client
-    application.state.embedding_client = embedding_client
-    application.state.vectordb_client = vectordb_client
-    application.state.template_parser = template_parser
-
+    vectordb_client = None
     try:
+        db_client = mongo_conn[settings.MONGODB_DATABASE]
+        llm_provider_factory = LLMProviderFactory(settings)
+        vectordb_provider_factory = VectorDBProviderFactory(settings)
+
+        generation_client = llm_provider_factory.create(
+            provider=settings.GENERATION_BACKEND,
+            role="generation",
+        )
+        generation_client.set_generation_model(model_id=settings.GENERATION_MODEL_ID)
+
+        embedding_client = llm_provider_factory.create(
+            provider=settings.EMBEDDING_BACKEND,
+            role="embedding",
+        )
+        embedding_client.set_embedding_model(
+            model_id=settings.EMBEDDING_MODEL_ID,
+            embedding_size=settings.EMBEDDING_MODEL_SIZE,
+        )
+
+        vectordb_client = vectordb_provider_factory.create(provider=settings.VECTOR_DB_BACKEND)
+        vectordb_client.connect()
+
+        template_parser = TemplateParser(
+            language=settings.PRIMARY_LANG,
+            default_language=settings.DEFAULT_LANG,
+        )
+
+        application.state.mongo_conn = mongo_conn
+        application.state.db_client = db_client
+        application.state.generation_client = generation_client
+        application.state.embedding_client = embedding_client
+        application.state.vectordb_client = vectordb_client
+        application.state.template_parser = template_parser
+
         yield
     finally:
         mongo_conn.close()
-        vectordb_client.disconnect()
+        if vectordb_client is not None:
+            vectordb_client.disconnect()
 
 
 app = FastAPI(
@@ -81,6 +82,7 @@ app.add_middleware(
 app.include_router(base.base_router, prefix="/api")
 app.include_router(data.data_router, prefix="/api")
 app.include_router(nlp.nlp_router, prefix="/api")
+app.include_router(monitoring.monitoring_router, prefix="/api")
 
 
 @app.middleware("http")

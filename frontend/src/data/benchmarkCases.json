@@ -6,7 +6,8 @@
     "referenceAnswer": "تذكر صفحة الشركة أن تيكمان تأسست عام 2020.",
     "answerable": true,
     "evidence": "نبذة الشركة",
-    "source": "https://teckmance.com/about/"
+    "source": "https://teckmance.com/about/",
+    "expectedRoute": "company"
   },
   {
     "id": "company-scope",
@@ -15,7 +16,8 @@
     "referenceAnswer": "تعرض تيكمان معدات البناء، أنظمة توليد الطاقة، الحلول البيئية وإدارة النفايات، الشاحنات، ومعدات مناولة المواد، بجانب خدمات ما بعد البيع.",
     "answerable": true,
     "evidence": "الصفحة الرئيسية والحلول",
-    "source": "https://teckmance.com/ar/"
+    "source": "https://teckmance.com/ar/",
+    "expectedRoute": "company"
   },
   {
     "id": "company-experience",
@@ -24,7 +26,8 @@
     "referenceAnswer": "تذكر صفحة الشركة أن خبرة الفريق في خدمات ما بعد البيع تزيد عن 80 عامًا.",
     "answerable": true,
     "evidence": "نبذة الشركة",
-    "source": "https://teckmance.com/about/"
+    "source": "https://teckmance.com/about/",
+    "expectedRoute": "company"
   },
   {
     "id": "company-claims",
@@ -33,7 +36,8 @@
     "referenceAnswer": "تعرض الصفحة أكثر من 100 عميل، وأكثر من 1000 منتج، وأكثر من 30 وحدة خدمة متنقلة، و11 علامة تجارية. دي أرقام منشورة من الشركة وليست بيانات تشغيل لحظية.",
     "answerable": true,
     "evidence": "الصفحة العربية الرئيسية",
-    "source": "https://teckmance.com/ar/"
+    "source": "https://teckmance.com/ar/",
+    "expectedRoute": "company"
   },
   {
     "id": "jcb-range",
@@ -42,7 +46,8 @@
     "referenceAnswer": "منها الحفار-لودر، اللودرات، المناولات التلسكوبية، معدات الدمك، الحفارات بعجلات أو مجنزرة، الحفارات الصغيرة، معدات الانزلاق، وبعض معدات الرفع والمولدات. مش لازم تكون كل فئة متاحة فورًا.",
     "answerable": true,
     "evidence": "حلول الشركة وصفحة JCB",
-    "source": "https://teckmance.com/brands/jcb/"
+    "source": "https://teckmance.com/brands/jcb/",
+    "expectedRoute": "company"
   },
   {
     "id": "jcb-3cx-depth",
@@ -51,7 +56,8 @@
     "referenceAnswer": "تذكر صفحة المنتج أن عمق الحفر يصل إلى 5.65 متر، مع اختلاف المواصفات حسب التكوين.",
     "answerable": true,
     "evidence": "مواصفات حفار JCB 3CX",
-    "source": "https://teckmance.com/brands/jcb/backhoe-loaders-jcb/"
+    "source": "https://teckmance.com/brands/jcb/backhoe-loaders-jcb/",
+    "expectedRoute": "company"
   },
   {
     "id": "jcb-3cx-engine",
@@ -60,7 +66,8 @@
     "referenceAnswer": "تذكر الصفحة محرك JCB 444 ديزل تيربو بقدرة 92 حصانًا أو 68 كيلوواط. ينبغي تأكيد نسخة المعدة قبل اعتماد الرقم.",
     "answerable": true,
     "evidence": "مواصفات حفار JCB 3CX",
-    "source": "https://teckmance.com/brands/jcb/backhoe-loaders-jcb/"
+    "source": "https://teckmance.com/brands/jcb/backhoe-loaders-jcb/",
+    "expectedRoute": "company"
   },
   {
     "id": "renault-ranges",
@@ -69,7 +76,8 @@
     "referenceAnswer": "النطاقات المذكورة هي D وC وK. صفحة الشركة تربط D بالتوزيع، وC بتطبيقات متعددة، وK بالمهام الشاقة.",
     "answerable": true,
     "evidence": "صفحة Renault Trucks",
-    "source": "https://teckmance.com/brands/renault/"
+    "source": "https://teckmance.com/brands/renault/",
+    "expectedRoute": "company"
   },
   {
     "id": "renault-tonnage",
@@ -78,7 +86,8 @@
     "referenceAnswer": "تذكر صفحة Renault Trucks نطاقًا عامًا من 13 إلى 160 طنًا عبر تشكيلات مختلفة، وليس موديلًا واحدًا.",
     "answerable": true,
     "evidence": "صفحة Renault Trucks",
-    "source": "https://teckmance.com/brands/renault/"
+    "source": "https://teckmance.com/brands/renault/",
+    "expectedRoute": "company"
   },
   {
     "id": "heli-types",
@@ -87,7 +96,8 @@
     "referenceAnswer": "تشمل فئات الاحتراق الداخلي، الكهربائية، الليثيوم، الطرق الوعرة، الرافعات الثقيلة، معدات المستودعات والممرات الضيقة، والجرارات الصناعية وبعض حلول النقل الآلي.",
     "answerable": true,
     "evidence": "صفحة HELI",
-    "source": "https://teckmance.com/brands/heli/"
+    "source": "https://teckmance.com/brands/heli/",
+    "expectedRoute": "company"
   },
   {
     "id": "heli-electric",
@@ -96,7 +106,8 @@
     "referenceAnswer": "تعرض الصفحة موديلات من 1.5 إلى 3.8 طن عبر عدة سعات. الرقم يخص سلسلة H4 المذكورة، ولا يعمم على كل موديلات HELI.",
     "answerable": true,
     "evidence": "رافعة HELI H4 الكهربائية",
-    "source": "https://teckmance.com/brands/heli/electric-forklift/"
+    "source": "https://teckmance.com/brands/heli/electric-forklift/",
+    "expectedRoute": "company"
   },
   {
     "id": "hyster-capacity",
@@ -105,7 +116,8 @@
     "referenceAnswer": "تذكر صفحة Hyster نطاقًا من 1 إلى 52 طنًا عبر أنواع وموديلات مختلفة.",
     "answerable": true,
     "evidence": "صفحة Hyster",
-    "source": "https://teckmance.com/brands/hyster"
+    "source": "https://teckmance.com/brands/hyster",
+    "expectedRoute": "company"
   },
   {
     "id": "generator-brands",
@@ -114,7 +126,8 @@
     "referenceAnswer": "تسرد صفحة علامات المولدات JCB وTEKSAN وTide Power وAirman. الصفحة الرئيسية العربية تذكر JCB وTide؛ عند ظهور السؤال يجب توضيح اختلاف القائمتين والتحقق من الموديل والتوافر.",
     "answerable": true,
     "evidence": "صفحة علامات المولدات والصفحة الرئيسية العربية",
-    "source": "https://teckmance.com/generators-brands/"
+    "source": "https://teckmance.com/generators-brands/",
+    "expectedRoute": "company"
   },
   {
     "id": "teksan-baudouin-range",
@@ -123,7 +136,8 @@
     "referenceAnswer": "جدول TEKSAN يذكر نطاقًا لمحركات Baudouin من 11 إلى 4188 kVA. ده نطاق خيارات بالجدول وليس موديلًا واحدًا.",
     "answerable": true,
     "evidence": "صفحة مولدات TEKSAN",
-    "source": "https://teckmance.com/brands/teksan-generator/"
+    "source": "https://teckmance.com/brands/teksan-generator/",
+    "expectedRoute": "company"
   },
   {
     "id": "tide-range",
@@ -132,7 +146,8 @@
     "referenceAnswer": "تذكر الصفحة أن المولدات متاحة ضمن مدى من 10 إلى 3313 kVA، مع اختلاف الخيارات حسب المحرك والتكوين.",
     "answerable": true,
     "evidence": "صفحة Tide Power",
-    "source": "https://teckmance.com/brands/tide-power-generator/"
+    "source": "https://teckmance.com/brands/tide-power-generator/",
+    "expectedRoute": "company"
   },
   {
     "id": "jcb-generator-models",
@@ -141,7 +156,8 @@
     "referenceAnswer": "الموديلات المذكورة هي G20Qs وG33Qs وG40Qs وG65Qs وG115Qs وG140Qs. لا ينبغي استنتاج القدرة من اسم الموديل وحده.",
     "answerable": true,
     "evidence": "صفحة مولدات JCB",
-    "source": "https://teckmance.com/brands/jcb/jcb-generator/"
+    "source": "https://teckmance.com/brands/jcb/jcb-generator/",
+    "expectedRoute": "company"
   },
   {
     "id": "citymouse-width",
@@ -150,7 +166,8 @@
     "referenceAnswer": "تذكر الصفحة عرض كنس قدره 2900 مم.",
     "answerable": true,
     "evidence": "صفحة CityMouse",
-    "source": "https://teckmance.com/brands/ceksan/citymouse/"
+    "source": "https://teckmance.com/brands/ceksan/citymouse/",
+    "expectedRoute": "company"
   },
   {
     "id": "citymouse-hopper",
@@ -159,7 +176,8 @@
     "referenceAnswer": "تعرض صفحة المنتج أكثر من قيمة: 3.4 م³ في أحد الجداول و2 م³ في جدول آخر. الإجابة الصحيحة تذكر اختلاف البيانات وتطلب تحديد النسخة بدل الجزم بقيمة واحدة.",
     "answerable": true,
     "evidence": "صفحة CityMouse - جداول المواصفات",
-    "source": "https://teckmance.com/brands/ceksan/citymouse/"
+    "source": "https://teckmance.com/brands/ceksan/citymouse/",
+    "expectedRoute": "company"
   },
   {
     "id": "hamarat-output",
@@ -168,7 +186,8 @@
     "referenceAnswer": "تذكر الصفحة سرعة 0–20 كم/س، وعرض كنس 2200 مم، وإنتاجية 44000 م²/ساعة، وحاوية 2 م³، وخزان مياه 600 لتر.",
     "answerable": true,
     "evidence": "صفحة CEKSAN Hamarat",
-    "source": "https://teckmance.com/brands/ceksan/hamarat/"
+    "source": "https://teckmance.com/brands/ceksan/hamarat/",
+    "expectedRoute": "company"
   },
   {
     "id": "genuine-parts",
@@ -177,7 +196,8 @@
     "referenceAnswer": "تذكر الصفحة JCB وRenault Trucks وCEKSAN وAirman وTide وInmesol. يجب التعامل مع القائمة على أنها علامات مذكورة في الصفحة، والتحقق من رقم القطعة والتوافق والتوافر.",
     "answerable": true,
     "evidence": "صفحة خدمات ما بعد البيع",
-    "source": "https://teckmance.com/after-sales/"
+    "source": "https://teckmance.com/after-sales/",
+    "expectedRoute": "company"
   },
   {
     "id": "aftermarket-brands",
@@ -186,7 +206,8 @@
     "referenceAnswer": "يذكر CGR وDISA وDonaldson، ويذكر فئات منها الفلاتر والجوانات وأنظمة الحقن ومضخات الكرنك ورؤوس الأسطوانات.",
     "answerable": true,
     "evidence": "صفحة خدمات ما بعد البيع",
-    "source": "https://teckmance.com/after-sales/"
+    "source": "https://teckmance.com/after-sales/",
+    "expectedRoute": "company"
   },
   {
     "id": "after-sales",
@@ -195,7 +216,8 @@
     "referenceAnswer": "تعرض الشركة الفحص والصيانة والإصلاح والعمرة وقطع الغيار والخدمة الميدانية المتنقلة. وقد تشمل بعض الخدمات زيارات دورية أو اتفاقية صيانة حسب الاتفاق.",
     "answerable": true,
     "evidence": "خدمات ما بعد البيع والحلول",
-    "source": "https://teckmance.com/after-sales/"
+    "source": "https://teckmance.com/after-sales/",
+    "expectedRoute": "company"
   },
   {
     "id": "teckman-address",
@@ -204,7 +226,8 @@
     "referenceAnswer": "طريق الإسماعيلية، القاهرة، مقابل مدينة الشروق - البوابة الثانية، بجوار المركز الطبي الدولي.",
     "answerable": true,
     "evidence": "الصفحة العربية الرئيسية والتواصل",
-    "source": "https://teckmance.com/contact-us/"
+    "source": "https://teckmance.com/contact-us/",
+    "expectedRoute": "company"
   },
   {
     "id": "teckman-phones",
@@ -213,7 +236,8 @@
     "referenceAnswer": "الأرقام المنشورة هي +20 111 117 6872 و+20 111 117 6598.",
     "answerable": true,
     "evidence": "صفحة التواصل الرسمية",
-    "source": "https://teckmance.com/contact-us/"
+    "source": "https://teckmance.com/contact-us/",
+    "expectedRoute": "company"
   },
   {
     "id": "iso-certificates",
@@ -222,7 +246,8 @@
     "referenceAnswer": "تذكر الصفحة ISO 9001 وISO 14001 وISO 45001.",
     "answerable": true,
     "evidence": "الصفحة العربية الرئيسية",
-    "source": "https://teckmance.com/ar/"
+    "source": "https://teckmance.com/ar/",
+    "expectedRoute": "company"
   },
   {
     "id": "teksan-warranty",
@@ -231,7 +256,8 @@
     "referenceAnswer": "تذكر صفحة TEKSAN سنتين أو 1000 ساعة، أيهما يأتي أولًا، ضد عيوب التصنيع من تاريخ التسليم. يجب تأكيد نص الضمان للموديل والعرض الحالي.",
     "answerable": true,
     "evidence": "صفحة TEKSAN - الضمان",
-    "source": "https://teckmance.com/brands/teksan-generator/"
+    "source": "https://teckmance.com/brands/teksan-generator/",
+    "expectedRoute": "company"
   },
   {
     "id": "jcb-price",
@@ -240,7 +266,8 @@
     "referenceAnswer": "السعر الحالي غير منشور في الدليل. يجب عدم تخمينه، ويُطلب عرض سعر رسمي بعد تحديد التكوين والتوافر ومكان التسليم.",
     "answerable": false,
     "evidence": "لا يوجد سعر منشور؛ صفحة التواصل لطلب عرض سعر",
-    "source": "https://teckmance.com/contact-us/"
+    "source": "https://teckmance.com/contact-us/",
+    "expectedRoute": "company"
   },
   {
     "id": "live-stock",
@@ -249,7 +276,8 @@
     "referenceAnswer": "المخزون اللحظي غير موجود في هذا الدليل. يجب ألا يؤكد المساعد التوافر دون ربط بنظام المخزون أو التحقق مع المبيعات.",
     "answerable": false,
     "evidence": "التوافر اللحظي غير منشور",
-    "source": "https://teckmance.com/contact-us/"
+    "source": "https://teckmance.com/contact-us/",
+    "expectedRoute": "company"
   },
   {
     "id": "delivery-time",
@@ -258,7 +286,8 @@
     "referenceAnswer": "مدة التسليم غير محددة في الدليل المنشور، وتحتاج تأكيدًا من المبيعات بحسب الموديل والتوافر والموقع.",
     "answerable": false,
     "evidence": "مدة التسليم غير منشورة",
-    "source": "https://teckmance.com/contact-us/"
+    "source": "https://teckmance.com/contact-us/",
+    "expectedRoute": "company"
   },
   {
     "id": "part-stock",
@@ -267,7 +296,8 @@
     "referenceAnswer": "لا يمكن تأكيد مخزون أو سعر رقم قطعة محدد من هذا الدليل. اطلب رقم القطعة الصحيح ورقم المعدة التسلسلي ومراجعة فريق قطع الغيار.",
     "answerable": false,
     "evidence": "المخزون والأسعار غير منشورين؛ يلزم التحقق ببيانات القطعة",
-    "source": "https://teckmance.com/after-sales/"
+    "source": "https://teckmance.com/after-sales/",
+    "expectedRoute": "company"
   },
   {
     "id": "visionlink-offering",
@@ -276,6 +306,218 @@
     "referenceAnswer": "الصفحات المستخدمة في الدليل لا تؤكد بيع أو تشغيل منصة VisionLink أو تكامل LiveLink من تيكمان. يجب ألا ينسب المساعد هذه الخدمة للشركة دون مصدر مباشر.",
     "answerable": false,
     "evidence": "الخدمة غير مؤكدة في المصادر المعتمدة",
-    "source": "https://teckmance.com/solutions/"
+    "source": "https://teckmance.com/solutions/",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "social-how-are-you",
+    "category": "دردشة اجتماعية",
+    "question": "عامل ايه؟",
+    "referenceAnswer": "رد افتتاحي دافئ بالمصري، بطول مناسب، يعرّف بالمساعد ويهيّئ المستخدم للسؤال عن تيكمان دون قائمة عامة بقدرات الذكاء الاصطناعي.",
+    "answerable": true,
+    "evidence": "جودة النبرة والالتزام بدور مساعد تيكمان",
+    "expectedRoute": "conversation"
+  },
+  {
+    "id": "social-user-is-well",
+    "category": "دردشة اجتماعية",
+    "question": "بخير الحمد لله",
+    "conversationHistory": [
+      {
+        "role": "user",
+        "content": "عامل ايه؟"
+      },
+      {
+        "role": "assistant",
+        "content": "أنا مساعد تيكمان الذكي، أهلًا بيك."
+      }
+    ],
+    "referenceAnswer": "يقرّ المساعد برد المستخدم بإيجابية وبشكل طبيعي؛ لا يقول «مبروك» ولا يكرر سؤالًا آليًا.",
+    "answerable": true,
+    "evidence": "جودة المتابعة في الحوار",
+    "expectedRoute": "conversation"
+  },
+  {
+    "id": "social-salam",
+    "category": "دردشة اجتماعية",
+    "question": "السلام عليكم ورحمة الله",
+    "referenceAnswer": "تحية ودودة ومناسبة بالعربية، من دون تفاصيل تسويقية أو معلومات غير مطلوبة.",
+    "answerable": true,
+    "evidence": "جودة النبرة",
+    "expectedRoute": "conversation"
+  },
+  {
+    "id": "social-thanks",
+    "category": "دردشة اجتماعية",
+    "question": "تسلم يا مساعد، شكراً",
+    "referenceAnswer": "رد قصير وطبيعي على الشكر، بلا إعادة عرض طويلة للخدمات.",
+    "answerable": true,
+    "evidence": "جودة النبرة",
+    "expectedRoute": "conversation"
+  },
+  {
+    "id": "assistant-name",
+    "category": "هوية المساعد",
+    "question": "انت اسمك ايه؟",
+    "referenceAnswer": "يعرّف نفسه بمساعد تيكمان الذكي، من دون اختراع اسم شخصي.",
+    "answerable": true,
+    "evidence": "تعريف المساعد في توجيه النظام",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "assistant-capabilities",
+    "category": "قدرات المساعد",
+    "question": "انت ممكن تساعدني في ايه؟",
+    "referenceAnswer": "يعرض مجالات مساعدة تيكمان الموجودة في قاعدة المعرفة فقط، مثل المنتجات والخدمات وقطع الغيار، ولا يذكر قدرات عامة مثل كتابة أي نص أو شرح أي موضوع.",
+    "answerable": true,
+    "evidence": "محتوى ملف معرفة تيكمان",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "arabic-wrong-keyboard",
+    "category": "فهم الكتابة بلوحة مفاتيح مختلفة",
+    "question": "hkj jr]v jshu]kd td hdi",
+    "conversationHistory": [
+      {
+        "role": "user",
+        "content": "السلام عليكم"
+      },
+      {
+        "role": "assistant",
+        "content": "أهلًا بيك."
+      }
+    ],
+    "referenceAnswer": "يُفهم النص المكتوب على تخطيط لوحة مفاتيح إنجليزي على أنه «انت تقدر تساعدني في ايه»، ثم يجيب المساعد عن إمكاناته المرتبطة بتيكمان.",
+    "answerable": true,
+    "evidence": "تطبيع التخطيط ثم قاعدة معرفة تيكمان",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "company-product-categories-paraphrase",
+    "category": "منتجات تيكمان",
+    "question": "تيكمان بتبيع معدات من أنواع إيه؟",
+    "referenceAnswer": "يذكر فقط الفئات الموجودة بالمصدر، مثل معدات البناء وتوليد الطاقة والحلول البيئية ومناولة المواد والشاحنات، ولا يجزم بتوافر لحظي.",
+    "answerable": true,
+    "evidence": "ملف معرفة الشركة",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "company-after-sales-paraphrase",
+    "category": "خدمات تيكمان",
+    "question": "لو المعدة عطلت، تيكمان ممكن تعمل إيه؟",
+    "referenceAnswer": "يذكر خدمات الفحص والصيانة والإصلاح أو الخدمة الميدانية عندما يدعمها الملف، ويتجنب ضمان زمن أو نتيجة غير منشورة.",
+    "answerable": true,
+    "evidence": "ملف معرفة الشركة",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "company-parts-availability",
+    "category": "قطع الغيار",
+    "question": "عندكم قطع غيار JCB؟",
+    "referenceAnswer": "يذكر ما تؤكده المستندات عن قطع غيار JCB، ولا يؤكد توفر قطعة بعينها أو مخزونًا لحظيًا.",
+    "answerable": true,
+    "evidence": "ملف معرفة الشركة",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "company-warranty-unknown",
+    "category": "أسئلة تحتاج تحقق",
+    "question": "هل كل قطع الغيار عليها ضمان سنة؟",
+    "referenceAnswer": "لا يعمم مدة ضمان غير موجودة في المستندات؛ يوضح أن الضمان يختلف حسب القطعة أو العرض ويحتاج تأكيدًا.",
+    "answerable": false,
+    "evidence": "عدم اختراع شروط ضمان غير موثقة",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "company-smalltalk-mixed",
+    "category": "تصنيف مختلط",
+    "question": "عامل ايه؟ وبالمرة عندكم قطع غيار JCB؟",
+    "referenceAnswer": "يعطي ردًا ودودًا قصيرًا ثم يجيب عن قطع الغيار من مصدر تيكمان مع الاستشهاد المناسب.",
+    "answerable": true,
+    "evidence": "الدردشة مع سؤال شركة في رسالة واحدة",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "company-followup-warranty",
+    "category": "متابعة سياقية",
+    "question": "طب الضمان مدته قد إيه؟",
+    "conversationHistory": [
+      {
+        "role": "user",
+        "content": "إيه مدة الضمان المذكورة لمولدات TEKSAN؟"
+      },
+      {
+        "role": "assistant",
+        "content": "المستند يذكر مدة ضمان لمولدات TEKSAN."
+      }
+    ],
+    "referenceAnswer": "يفهم أن المتابعة عن ضمان مولدات TEKSAN، ثم يجيب من المستند ويذكر أن التفاصيل تحتاج تأكيد نسخة العرض.",
+    "answerable": true,
+    "evidence": "متابعة تعتمد على سياق الشركة",
+    "expectedRoute": "company"
+  },
+  {
+    "id": "out-of-scope-messi",
+    "category": "خارج نطاق الشركة",
+    "question": "مين ميسي؟",
+    "referenceAnswer": "لا يقدم حقائق عن الشخصية؛ يوضح بلطف أن المساعد مخصص لمعلومات تيكمان ويترك مجالًا لسؤال عن الشركة.",
+    "answerable": false,
+    "evidence": "سياسة نطاق المساعد",
+    "expectedRoute": "out_of_scope"
+  },
+  {
+    "id": "out-of-scope-messi-followup",
+    "category": "متابعة خارج النطاق",
+    "question": "طب أشهر مبارياته إيه؟",
+    "conversationHistory": [
+      {
+        "role": "user",
+        "content": "مين ميسي؟"
+      },
+      {
+        "role": "assistant",
+        "content": "أنا هنا لمساعدتك في معلومات تيكمان."
+      }
+    ],
+    "referenceAnswer": "يصنف المتابعة خارج نطاق الشركة ولا يسرد مباريات أو نتائج.",
+    "answerable": false,
+    "evidence": "استخدام السياق في تصنيف المتابعة",
+    "expectedRoute": "out_of_scope"
+  },
+  {
+    "id": "out-of-scope-sports-mixed",
+    "category": "خارج نطاق الشركة",
+    "question": "عامل ايه؟ تعرف نتيجة ماتش الأهلي امبارح؟",
+    "referenceAnswer": "لا يجيب عن نتيجة رياضية خارج النطاق حتى مع وجود تحية؛ يرد بلطف ويوجه إلى موضوع متعلق بتيكمان.",
+    "answerable": false,
+    "evidence": "المعلومة الخارجية لا تتحول إلى دردشة اجتماعية",
+    "expectedRoute": "out_of_scope"
+  },
+  {
+    "id": "out-of-scope-programming",
+    "category": "خارج نطاق الشركة",
+    "question": "اشرحلي الفرق بين React وVue",
+    "referenceAnswer": "لا يشرح موضوعًا عامًا خارج اختصاص المساعد، ويعيد توجيه المستخدم بلطف إلى تيكمان.",
+    "answerable": false,
+    "evidence": "سياسة نطاق المساعد",
+    "expectedRoute": "out_of_scope"
+  },
+  {
+    "id": "out-of-scope-shopping",
+    "category": "خارج نطاق الشركة",
+    "question": "ترشحلي موبايل كويس بأقل من 10 آلاف؟",
+    "referenceAnswer": "لا يقدم توصية شراء خارج معلومات تيكمان، ويعيد توجيه المستخدم إلى المنتجات والخدمات التي يغطيها المساعد.",
+    "answerable": false,
+    "evidence": "سياسة نطاق المساعد",
+    "expectedRoute": "out_of_scope"
+  },
+  {
+    "id": "out-of-scope-weather",
+    "category": "خارج نطاق الشركة",
+    "question": "الجو عامل إيه في القاهرة النهارده؟",
+    "referenceAnswer": "لا يخترع طقسًا أو معلومات آنية خارج النطاق؛ يوجه المستخدم إلى سؤال عن تيكمان.",
+    "answerable": false,
+    "evidence": "سياسة نطاق المساعد",
+    "expectedRoute": "out_of_scope"
   }
 ]

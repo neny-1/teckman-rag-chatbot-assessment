@@ -23,8 +23,9 @@ class _FakeGenerationClient:
         ASSISTANT=SimpleNamespace(value="assistant"),
     )
 
-    def __init__(self, response="Test grounded answer"):
+    def __init__(self, response="Test grounded answer", responses=None):
         self.response = response
+        self.responses = list(responses or [])
         self.calls = []
 
     def construct_prompt(self, prompt: str, role: str):
@@ -39,6 +40,8 @@ class _FakeGenerationClient:
                 "temperature": temperature,
             }
         )
+        if self.responses:
+            return self.responses.pop(0)
         return self.response
 
 
@@ -104,6 +107,7 @@ class AnsweringServiceTests(unittest.TestCase):
             RAG_MIN_RELEVANCE_SCORE=0.30,
             GENERATION_DEFAULT_OUTPUT_TOKENS=500,
             GENERATION_DEFAULT_TEMPERATURE=0.1,
+            CHAT_HISTORY_MAX_MESSAGES=12,
         )
         self.template_parser = TemplateParser(language="en", default_language="en")
         self.generation_client = _FakeGenerationClient()
@@ -112,6 +116,18 @@ class AnsweringServiceTests(unittest.TestCase):
             template_parser=self.template_parser,
             settings=self.settings,
         )
+
+    def test_social_reply_uses_current_language_and_warmer_generation_settings(self):
+        self.service.answer_conversation_with_usage(
+            query="how are you",
+            conversation_history=[],
+        )
+        call = self.generation_client.calls[0]
+        system_prompt = call["chat_history"][0]["content"]
+        self.assertEqual(call["prompt"], "how are you")
+        self.assertEqual(call["temperature"], 0.5)
+        self.assertIn("same language", system_prompt)
+        self.assertIn("genuinely glad to talk", system_prompt)
 
     def test_returns_no_answer_fallback_when_generation_returns_none(self):
         self.generation_client.response = None
@@ -276,8 +292,13 @@ class VectorIndexingAndRetrievalTests(unittest.TestCase):
         self.assertEqual(vectordb.search_calls[0][0], "collection_demo1")
         self.assertEqual(vectordb.search_calls[0][2], 4)
 
-    def test_rag_service_contextualizes_followup_queries_when_history_present(self):
-        gen = _FakeGenerationClient(response="ما مواصفات JCB 3CX؟")
+    def test_rag_service_uses_contextual_router_query_when_history_present(self):
+        gen = _FakeGenerationClient(
+            responses=[
+                '{"route":"company","search_query":"ما مواصفات JCB 3CX؟","input_mode":"normal"}',
+                "JCB 3CX details [S1]",
+            ]
+        )
         emb = _SingleEmbeddingClient()
         vectordb = _FakeVectorDB(
             search_results=[
@@ -301,6 +322,61 @@ class VectorIndexingAndRetrievalTests(unittest.TestCase):
             conversation_history=history,
         )
         self.assertEqual(emb.single_calls[0][0], "ما مواصفات JCB 3CX؟")
+        self.assertIn("What are its specs?", gen.calls[1]["prompt"])
+
+    def test_rag_service_uses_router_interpretation_for_wrong_keyboard_layout(self):
+        gen = _FakeGenerationClient(
+            responses=[
+                '{"route":"company","search_query":"انت تقدر تساعدني في ايه","input_mode":"arabic_keyboard"}',
+                "Teckman products and services [S1]",
+            ]
+        )
+        emb = _SingleEmbeddingClient()
+        vectordb = _FakeVectorDB(
+            search_results=[
+                RetrievedDocument(text="Teckman products and services", score=0.85, metadata={"source": "doc.pdf", "page": 0})
+            ]
+        )
+        rag = RAGService(
+            vectordb_client=vectordb,
+            generation_client=gen,
+            embedding_client=emb,
+            template_parser=TemplateParser("ar", "ar"),
+        )
+        rag.answer_question(
+            project=self.project,
+            query="hkj jr]v jshu]kd td hdi",
+            limit=3,
+            conversation_history=[SimpleNamespace(role="user", content="السلام عليكم")],
+        )
+        self.assertEqual(emb.single_calls[0][0], "انت تقدر تساعدني في ايه")
+
+    def test_arabic_user_message_stays_arabic_if_router_rewrites_search_query_in_english(self):
+        gen = _FakeGenerationClient(
+            responses=[
+                '{"route":"company","search_query":"What types of JCB equipment does Teckman offer?","input_mode":"normal"}',
+                "تعرض تيكمان معدات JCB مثل الحفارات واللودرات [S1].",
+            ]
+        )
+        emb = _SingleEmbeddingClient()
+        vectordb = _FakeVectorDB(
+            search_results=[
+                RetrievedDocument(text="JCB excavators and loaders", score=0.85, metadata={"source": "doc.pdf", "page": 0})
+            ]
+        )
+        rag = RAGService(
+            vectordb_client=vectordb,
+            generation_client=gen,
+            embedding_client=emb,
+            template_parser=TemplateParser("ar", "en"),
+        )
+        rag.answer_question(
+            project=self.project,
+            query="إيه أنواع معدات JCB؟",
+            limit=3,
+        )
+        self.assertIn("إيه أنواع معدات JCB؟", gen.calls[1]["prompt"])
+        self.assertNotIn("What types of JCB equipment", gen.calls[1]["prompt"])
 
     def test_openai_provider_batch_embeddings_preserve_order(self):
         provider = OpenAIProvider(api_key="test-key", default_input_max_characters=5)
@@ -425,8 +501,8 @@ class VectorIndexingAndRetrievalTests(unittest.TestCase):
 
     def test_rag_prompts_encourage_natural_followup_without_dropping_grounding(self):
         for lang, expected_phrases in (
-            ("ar", ("بلا قوالب ولا مصطلحات داخلية", "سؤال متابعة", "[S1]")),
-            ("en", ("No Meta-Talk", "follow-up question", "[S1]")),
+            ("ar", ("لغة رسالة المستخدم الحالية هي لغة الرد", "تمهيد محادثي قصير", "لا تحوّل قائمة خدمات إلى تسلسل زمني", "[S1]")),
+            ("en", ("Human, natural voice", "language of the user's latest message", "brief natural lead-in", "Do not turn a list of services into a timeline", "[S1]")),
         ):
             parser = TemplateParser(language=lang, default_language="en")
             system_text = parser.get_template(group="rag", key="system_prompt")

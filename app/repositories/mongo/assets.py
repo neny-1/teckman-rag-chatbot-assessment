@@ -28,6 +28,14 @@ class AssetRepository(MongoRepository):
                     name=index["name"],
                     unique=index["unique"]
                 )
+        # Partial unique index preserves older assets without hashes while preventing
+        # simultaneous uploads of the same content within one project.
+        await self.collection.create_index(
+            [("asset_project_id", 1), ("content_sha256", 1)],
+            name="asset_project_content_sha256_unique",
+            unique=True,
+            partialFilterExpression={"content_sha256": {"$type": "string"}},
+        )
         
     async def create_asset(self, asset: Asset)->Asset:
         result = await self.collection.insert_one(asset.dict(by_alias=True, exclude_unset=True))
@@ -65,6 +73,19 @@ class AssetRepository(MongoRepository):
             "asset_project_id": ObjectId(asset_project_id) if isinstance(asset_project_id, str) else asset_project_id,
         })
         return Asset(**record) if record else None
+
+    async def get_asset_by_content_sha256(self, asset_project_id, content_sha256: str) -> Asset | None:
+        record = await self.collection.find_one({
+            "asset_project_id": ObjectId(asset_project_id) if isinstance(asset_project_id, str) else asset_project_id,
+            "content_sha256": content_sha256,
+        })
+        return Asset(**record) if record else None
+
+    async def set_content_sha256(self, asset_id, content_sha256: str) -> None:
+        await self.collection.update_one(
+            {"_id": ObjectId(asset_id) if isinstance(asset_id, str) else asset_id},
+            {"$set": {"content_sha256": content_sha256}},
+        )
 
     async def delete_asset_by_id(self, asset_project_id, asset_id: str) -> int:
         result = await self.collection.delete_one({

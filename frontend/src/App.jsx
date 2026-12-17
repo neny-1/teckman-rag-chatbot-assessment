@@ -3,6 +3,7 @@ import benchmarkCases from "./data/benchmarkCases.json";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 const PROJECT_ID = "teckman-interview-demo";
+const MAX_CHAT_HISTORY_REQUEST_MESSAGES = 24;
 const RESULTS_KEY = "teckman-rag-benchmark-v1";
 const CONVERSATIONS_KEY = "teckman-rag-conversations-v1";
 const ACTIVE_CONVERSATION_KEY = "teckman-rag-active-conversation-v1";
@@ -70,6 +71,81 @@ function formatSize(bytes = 0) {
   if (!bytes) return "0 KB";
   if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + " MB";
   return Math.max(1, Math.round(bytes / 1024)) + " KB";
+}
+
+function formatTokens(value = 0) {
+  return Number(value || 0).toLocaleString("en-US");
+}
+
+function sumUsage(items = []) {
+  return items.reduce((total, usage) => {
+    if (!usage) return total;
+    total.prompt_tokens += Number(usage.prompt_tokens || 0);
+    total.completion_tokens += Number(usage.completion_tokens || 0);
+    total.total_tokens += Number(usage.total_tokens || 0);
+    total.reported_calls += Number(usage.reported_calls || 0);
+    total.unreported_calls += Number(usage.unreported_calls || 0);
+    return total;
+  }, { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, reported_calls: 0, unreported_calls: 0 });
+}
+
+function localUsageSnapshot(conversations, benchmarkResults) {
+  const chatRows = conversations.map((chat) => {
+    const usageItems = chat.messages.filter((message) => message.role === "assistant").map((message) => message.usage);
+    const totals = sumUsage(usageItems);
+    return {
+      conversation_id: chat.id,
+      title: chat.title || "محادثة جديدة",
+      usage_type: "chat",
+      questions: chat.messages.filter((message) => message.role === "user").length,
+      ...totals,
+      updated_at: chat.updatedAt,
+    };
+  });
+  const evaluationRows = Object.entries(benchmarkResults).filter(([, result]) => result?.usage).map(([id, result]) => ({
+    conversation_id: "evaluation-" + id,
+    title: "حالة تقييم " + id,
+    usage_type: "evaluation",
+    questions: 1,
+    ...sumUsage([result.usage]),
+  }));
+  const all = [...chatRows, ...evaluationRows];
+  const totals = all.reduce((result, row) => {
+    result.questions += row.questions;
+    result.prompt_tokens += row.prompt_tokens;
+    result.completion_tokens += row.completion_tokens;
+    result.total_tokens += row.total_tokens;
+    result.reported_calls += row.reported_calls;
+    result.unreported_calls += row.unreported_calls;
+    return result;
+  }, { questions: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, reported_calls: 0, unreported_calls: 0 });
+  return {
+    summary: {
+      ...totals,
+      conversations: chatRows.filter((row) => row.questions > 0).length,
+      evaluation_cases: evaluationRows.length,
+      chat_questions: chatRows.reduce((sum, row) => sum + row.questions, 0),
+      chat_tokens: chatRows.reduce((sum, row) => sum + row.total_tokens, 0),
+      evaluation_questions: evaluationRows.reduce((sum, row) => sum + row.questions, 0),
+      evaluation_tokens: evaluationRows.reduce((sum, row) => sum + row.total_tokens, 0),
+      usage_complete: totals.unreported_calls === 0,
+    },
+    conversations: chatRows,
+    evaluations: evaluationRows,
+  };
+}
+
+function UsageBadge({ usage }) {
+  if (!usage) return null;
+  if (!usage.reported_calls && usage.unreported_calls) {
+    return <span className="usage-badge unavailable">مزود النموذج لم يرجع عدد Tokens لهذا السؤال</span>;
+  }
+  return (
+    <span className={usage.unreported_calls ? "usage-badge unavailable" : "usage-badge"}>
+      {formatTokens(usage.total_tokens)} Tokens أبلغ بها المزوّد
+      {usage.unreported_calls ? ` · تعذر قياس ${usage.unreported_calls} استدعاء آخر` : ""}
+    </span>
+  );
 }
 
 function formatShortTime(iso) {
@@ -418,7 +494,7 @@ function ChatView({
   onNewChat,
   onSelectChat,
   onDeleteChat,
-  chatEnd,
+  conversationRef,
   onSuggestion,
 }) {
   const messages = activeChat?.messages || [];
@@ -433,18 +509,15 @@ function ChatView({
               <div className="assistant-icon"><span>ت</span><i /></div>
               <div>
                 <h2>مساعد تيكمان الذكي</h2>
-                <p>إجابات موثقة من مستنداتك · أسئلتك يمينًا والردود يسارًا</p>
+                <p>محادثة طبيعية، ومعلومات الشركة موثقة بمصادرها</p>
               </div>
             </div>
             <div className="chat-actions">
               <StatusBadge ready={ready} busy={busy} />
-              <button className="new-chat-inline" type="button" onClick={onNewChat} title="بدء محادثة جديدة مع حفظ السابقة">
-                <span>+</span> محادثة جديدة
-              </button>
             </div>
           </div>
 
-          <div className="conversation" aria-live="polite">
+          <div className="conversation" ref={conversationRef} aria-live="polite">
             {messages.length === 0 ? (
               <div className="empty-state">
                 <div className="empty-symbol">✳</div>
@@ -460,7 +533,7 @@ function ChatView({
               <article className={["message", message.role === "user" ? "user-message" : "assistant-message"].join(" ")} key={message.role + "-" + index}>
                 {message.role === "assistant" && <div className="message-mark">ت</div>}
                 <div className="message-body">
-                  <div className="message-label">{message.role === "user" ? "أنت" : "مساعد تيكمان الذكي"}<span>•</span>{message.role === "user" ? "سؤال" : "إجابة موثقة"}</div>
+                  <div className="message-label">{message.role === "user" ? "أنت" : "مساعد تيكمان الذكي"}<span>•</span>{message.role === "user" ? "رسالتك" : message.sources?.length ? "إجابة موثقة" : message.route === "out_of_scope" ? "خارج نطاق تيكمان" : message.route === "company" ? "عن تيكمان" : "محادثة"}</div>
                   {message.role === "assistant" ? (
                     <AssistantAnswerBlock content={message.content} sources={message.sources} />
                   ) : (
@@ -469,8 +542,7 @@ function ChatView({
                 </div>
               </article>
             ))}
-            {sending && <div className="message assistant-message"><div className="message-mark">ت</div><div className="message-body"><div className="message-label">مساعد تيكمان الذكي<span>•</span>يبحث في المصادر</div><div className="message-bubble typing"><i /><i /><i /></div></div></div>}
-            <div ref={chatEnd} />
+            {sending && <div className="message assistant-message"><div className="message-mark">ت</div><div className="message-body"><div className="message-label">مساعد تيكمان الذكي<span>•</span>يجهز ردًا</div><div className="message-bubble typing"><i /><i /><i /></div></div></div>}
           </div>
 
           <form className="composer" onSubmit={onSend}>
@@ -617,33 +689,96 @@ function NoticeBanner({ notice, onDismiss }) {
 }
 
 function DocumentsView({
+  file,
+  fileInput,
+  conversations,
   documents,
   totalChunks,
   indexedVectors,
   ready,
   busy,
   docActionBusy,
+  activeStep,
+  completed,
+  steps,
+  usageData,
+  usageIsLive,
+  monitoringError,
   notice,
   onDismissNotice,
+  onFileChange,
+  onUploadSubmit,
   onReindex,
   onClearEmbeddings,
   onClearAllDocuments,
   onDeleteDocument,
   onRefresh,
+  onRefreshUsage,
 }) {
+  const summary = usageData?.summary || {};
+  const titleById = new Map(conversations.map((chat) => [chat.id, chat.title]));
+  const displayRows = [...(usageData?.conversations || []).filter((row) => row.questions > 0 || row.total_tokens > 0).map((row) => ({ ...row, usage_type: "chat" })), ...(usageData?.evaluations || []).map((row) => ({ ...row, usage_type: "evaluation" }))]
+    .map((row) => {
+      if (row.usage_type === "chat") return { ...row, title: row.title || titleById.get(row.conversation_id) || "محادثة محفوظة" };
+      const caseId = String(row.conversation_id || "").replace(/^evaluation-/, "");
+      const testCase = benchmarkCases.find((item) => item.id === caseId);
+      return { ...row, title: row.title || (testCase ? `تقييم: ${testCase.question}` : "حالة تقييم") };
+    })
+    .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   return (
-    <section className="documents-view" aria-label="إدارة المستندات والفهرس">
+    <section className="documents-view monitoring-view" aria-label="لوحة الإدارة والاستخدام">
       <NoticeBanner notice={notice} onDismiss={onDismissNotice} />
       <div className="evaluation-intro">
         <div>
-          <span className="eyebrow">إدارة قاعدة المعرفة</span>
-          <h2>المستندات المفهرسة والـ Embeddings</h2>
-          <p>تظهر هنا الملفات المحفوظة مسبقًا في MongoDB و Qdrant دون الحاجة لإعادة رفعها في كل مرة.</p>
+          <span className="eyebrow">لوحة الإدارة والمراقبة</span>
+          <h2>قاعدة المعرفة واستخدام المساعد</h2>
+          <p>إدارة مستندات الشركة ومراجعة نشاط المحادثات واستهلاك النموذج من مكان واحد.</p>
         </div>
-        <button className="text-button" type="button" onClick={onRefresh} disabled={busy || docActionBusy}>
-          تحديث الحالة
-        </button>
+        <div className="admin-refresh-actions">
+          <button className="text-button" type="button" onClick={() => { onRefresh(); onRefreshUsage(); }} disabled={busy || docActionBusy}>تحديث البيانات</button>
+          <span className={usageIsLive ? "live-status" : "local-status"}><i />{usageIsLive ? "إحصاءات محفوظة في MongoDB" : "إحصاءات محلية في المتصفح"}</span>
+        </div>
       </div>
+
+      <div className="admin-top-grid">
+        <div className="work-card knowledge-admin-panel">
+          <div className="section-heading"><div><span className="section-kicker">مصادر المعرفة</span><h2>قاعدة الشركة</h2></div><span className="heading-icon">▤</span></div>
+          <p className="side-description">ارفع ملف PDF أو TXT موثقًا عن الشركة ليستخدمه المساعد في المحادثة والتقييم. تتم مقارنة بصمة المحتوى لرفض النسخ المطابقة.</p>
+          <form onSubmit={onUploadSubmit}>
+            <label className={["dropzone", "admin-dropzone", file && "has-file"].filter(Boolean).join(" ")} htmlFor="knowledge-file">
+              <input ref={fileInput} id="knowledge-file" type="file" accept=".pdf,.txt,application/pdf,text/plain" onChange={onFileChange} />
+              <span className="upload-symbol">↑</span>
+              {file ? <><strong className="file-title">{file.name}</strong><small>{(file.size / 1024 / 1024).toFixed(2)} MB · جاهز للمعالجة</small></> : <><strong>اختر ملف المعرفة</strong><small>PDF أو TXT · الحد الأقصى 20 MB</small></>}
+            </label>
+            <button className="primary-button process-button" type="submit" disabled={!file || busy}>
+              {busy ? <><span className="spinner" /> جارٍ تجهيز المحتوى...</> : documents.length > 0 ? "إضافة ومعالجة الملف" : "رفع ومعالجة الملف"}{!busy && <span>←</span>}
+            </button>
+          </form>
+          <div className="workflow-heading"><span>مراحل تجهيز قاعدة المعرفة</span><small>3 خطوات</small></div>
+          <div className="workflow-list workflow-horizontal">{steps.map((step) => <WorkflowStep key={step.number} {...step} active={activeStep === step.number} complete={completed || activeStep > step.number} />)}</div>
+          <div className={["knowledge-status", ready && "ready", busy && "busy"].filter(Boolean).join(" ")}>
+            <i /><div><strong>{ready ? "قاعدة المعرفة جاهزة" : busy ? "نعالج المستند الآن" : "لا يوجد مستند مفهرس"}</strong><span>{ready ? `${documents.length} مستند · ${totalChunks} مقطع · ${indexedVectors} متجه` : busy ? "استخراج النص ثم الفهرسة" : "ارفع PDF أو TXT لبدء الاستخدام"}</span></div>
+          </div>
+        </div>
+
+        <div className="usage-dashboard">
+          <div className="metric-grid admin-metrics">
+            <div className="metric-card metric-score"><span>إجمالي Tokens المستخدمة</span><strong>{formatTokens(summary.total_tokens)}</strong><small>Tokens الإدخال + Tokens الإخراج المسجلة</small></div>
+            <div className="metric-card"><span>الأسئلة المسجلة</span><strong>{formatTokens(summary.questions)}</strong><small>{formatTokens(summary.chat_questions)} محادثة · {formatTokens(summary.evaluation_questions)} تقييم</small></div>
+            <div className="metric-card"><span>المحادثات</span><strong>{formatTokens(summary.conversations)}</strong><small>الأسئلة المرتبطة بكل محادثة</small></div>
+            <div className="metric-card"><span>حالات التقييم المستخدمة</span><strong>{formatTokens(summary.evaluation_cases)}</strong><small>الاستدعاءات من صفحة التقييم</small></div>
+          </div>
+          <div className="usage-breakdown work-card">
+            <div className="usage-heading"><div><strong>يعني إيه Tokens؟</strong><small>وحدات نصية يحسبها مزود النموذج؛ الكلمة قد تتجزأ إلى أكثر من Token. مجموع الإدخال يتكرر مع كل استدعاء ويشمل السياق المرسل في كل مرة.</small></div><span>{formatTokens(summary.reported_calls)} استدعاء مقاس</span></div>
+            <div className="token-metric-grid">
+              <div className="token-metric"><span>مدخلات النموذج <b>(Input Tokens)</b></span><strong>{formatTokens(summary.prompt_tokens)}</strong><small>تعليمات المساعد + السؤال + آخر الرسائل + مقاطع RAG؛ يُعاد احتساب السياق عند كل سؤال.</small></div>
+              <div className="token-metric output"><span>مخرجات النموذج <b>(Output Tokens)</b></span><strong>{formatTokens(summary.completion_tokens)}</strong><small>ردّ المساعد ومخرجات توجيه السؤال التي أنشأها النموذج.</small></div>
+            </div>
+            <small className="usage-disclaimer">الإجمالي = مدخلات + مخرجات استدعاءات نموذج اللغة التي أبلغ المزود عنها؛ وقد يستخدم السؤال استدعاءً للتوجيه وآخر للإجابة. لا يشمل Tokens الفهرسة وEmbeddings. {summary.unreported_calls ? `لم يرجع المزود بيانات ${summary.unreported_calls} استدعاء.` : ""}</small>
+          </div>
+        </div>
+      </div>
+      {monitoringError ? <div className="monitoring-note" role="status">تعذر تحميل السجل المحفوظ من الخادم؛ يعرض الملخص ما توفر في هذا المتصفح. {monitoringError}</div> : null}
 
       <div className="metric-grid">
         <div className="metric-card metric-score">
@@ -705,7 +840,7 @@ function DocumentsView({
         {documents.length === 0 ? (
           <div className="documents-empty">
             <strong>لا توجد مستندات مرفوعة حاليًا</strong>
-            <p>استخدم نموذج الرفع في القائمة الجانبية لإضافة ملف PDF أو TXT.</p>
+            <p>أضف PDF أو TXT من نموذج قاعدة الشركة الموجود أعلى هذه الصفحة.</p>
           </div>
         ) : (
           <div className="documents-list">
@@ -734,6 +869,11 @@ function DocumentsView({
           </div>
         )}
       </div>
+      <div className="work-card usage-records-panel">
+        <div className="documents-toolbar"><div><strong>استخدام النموذج حسب المحادثة</strong><small>عدد الأسئلة والرموز التي أبلغ عنها مزوّد النموذج لكل سجل.</small></div></div>
+        {displayRows.length ? <div className="usage-table-wrap"><table className="usage-table"><thead><tr><th>النوع</th><th>المحادثة أو السؤال</th><th>الأسئلة</th><th>مدخلات (Tokens)</th><th>مخرجات (Tokens)</th><th>الإجمالي (Tokens)</th><th>آخر نشاط</th></tr></thead><tbody>{displayRows.map((row) => <tr key={`${row.usage_type}-${row.conversation_id}`}><td><span className={row.usage_type === "chat" ? "usage-type chat" : "usage-type evaluation"}>{row.usage_type === "chat" ? "محادثة" : "تقييم"}</span></td><td><div className="usage-row-title">{row.title}<small dir="ltr" className="usage-id">{row.conversation_id}</small></div></td><td>{formatTokens(row.questions)}</td><td>{formatTokens(row.prompt_tokens)}</td><td>{formatTokens(row.completion_tokens)}</td><td><strong>{formatTokens(row.total_tokens)}</strong></td><td>{formatShortTime(row.updated_at)}</td></tr>)}</tbody></table></div> : <div className="documents-empty"><strong>لا يوجد استخدام مسجل بعد</strong><p>ستظهر البيانات هنا بعد تشغيل المحادثة أو حالات التقييم.</p></div>}
+        <div className="usage-records-foot">سجل الرموز لا يخزن نص المحادثة. سجل المحادثة الحالي محفوظ محليًا في المتصفح.</div>
+      </div>
     </section>
   );
 }
@@ -741,7 +881,17 @@ function DocumentsView({
 function EvaluationView({ ready, results, selectedId, setSelectedId, onRun, onGrade, runningId, onReset }) {
   const selected = benchmarkCases.find((item) => item.id === selectedId) || benchmarkCases[0];
   const result = results[selected.id];
+  const routeNames = { company: "عن تيكمان", conversation: "دردشة اجتماعية", out_of_scope: "خارج النطاق" };
+  const expectedRoute = selected.expectedRoute || "company";
+  const selectedRouterRoute = result?.routerRoute || result?.route;
+  const routerRouteCorrect = selectedRouterRoute === expectedRoute;
+  const finalRouteCorrect = result?.route === expectedRoute;
   const completed = benchmarkCases.filter((item) => results[item.id]?.grade);
+  const routedCases = benchmarkCases.filter((item) => results[item.id]?.route);
+  const correctRoutes = routedCases.filter((item) => (results[item.id].routerRoute || results[item.id].route) === (item.expectedRoute || "company")).length;
+  const correctFinalRoutes = routedCases.filter((item) => results[item.id].route === (item.expectedRoute || "company")).length;
+  const routeAccuracy = routedCases.length ? Math.round((correctRoutes / routedCases.length) * 100) : null;
+  const finalRouteAccuracy = routedCases.length ? Math.round((correctFinalRoutes / routedCases.length) * 100) : null;
   const correct = completed.filter((item) => results[item.id].grade === "correct").length;
   const partial = completed.filter((item) => results[item.id].grade === "partial").length;
   const incorrect = completed.filter((item) => results[item.id].grade === "incorrect").length;
@@ -763,6 +913,8 @@ function EvaluationView({ ready, results, selectedId, setSelectedId, onRun, onGr
 
       <div className="metric-grid">
         <div className="metric-card metric-score"><span>درجة الدقة اليدوية</span><strong>{score === null ? "—" : score + "%"}</strong><small>{score === null ? "قيّم أول إجابة لبدء الحساب" : "الصحيح + نصف درجة للجزئي"}</small></div>
+        <div className="metric-card"><span>دقة تصنيف المسار</span><strong>{routeAccuracy === null ? "—" : routeAccuracy + "%"}</strong><small>{correctRoutes} صحيح من {routedCases.length} مسار مُختبر</small></div>
+        <div className="metric-card"><span>المسار النهائي بعد RAG</span><strong>{finalRouteAccuracy === null ? "—" : finalRouteAccuracy + "%"}</strong><small>{correctFinalRoutes} صحيح من {routedCases.length} قرار نهائي</small></div>
         <div className="metric-card"><span>حالات مُقيّمة</span><strong>{completed.length}<small> / {benchmarkCases.length}</small></strong><small>نسبة الاكتمال {Math.round((completed.length / benchmarkCases.length) * 100)}%</small></div>
         <div className="metric-card"><span>صحيح / جزئي / خطأ</span><strong>{correct}<small> / {partial} / {incorrect}</small></strong><small>التصنيف محفوظ في هذا المتصفح</small></div>
         <div className="metric-card"><span>حالات بمصادر ظاهرة</span><strong>{citedCount}<small> / {completed.length || 0}</small></strong><small>وجود مصدر لا يثبت وحده صحة الإجابة</small></div>
@@ -798,16 +950,19 @@ function EvaluationView({ ready, results, selectedId, setSelectedId, onRun, onGr
 
           {result?.answer && (
             <div className="answer-review">
+              {result.route && <div className={"route-diagnostic " + (routerRouteCorrect ? "is-correct" : finalRouteCorrect ? "is-recovered" : "is-wrong")}><span>المتوقع: <b>{routeNames[expectedRoute] || expectedRoute}</b></span><span>تصنيف النموذج: <b>{routeNames[selectedRouterRoute] || selectedRouterRoute}</b></span><span>القرار النهائي بعد فحص RAG: <b>{routeNames[result.route] || result.route}</b></span><strong>{routerRouteCorrect ? "التصنيف صحيح" : finalRouteCorrect ? "الاسترجاع صحّح خطأ التصنيف" : "القرار النهائي يحتاج مراجعة"}</strong></div>}
               <div className="review-label">إجابة المساعد</div>
               <div className="review-answer">
                 <FormattedMessage content={result.answer} />
               </div>
+              {result.retrievalDiagnostics?.length > 0 && <details className="retrieval-trace"><summary>فحص الاسترجاع: المقاطع المرشحة قبل كتابة الإجابة</summary><div>{result.retrievalDiagnostics.map((item, index) => <article key={index}><strong>{item.source}</strong><span>{item.page ? `صفحة ${item.page}` : "صفحة غير محددة"} · تطابق {Math.round(item.score * 100)}%</span><p>{item.excerpt}</p></article>)}</div></details>}
+              {result.usage?.reported_calls || result.usage?.unreported_calls ? <UsageBadge usage={result.usage} /> : null}
               <SourceList sources={result.sources} />
               <details className="reference-answer">
                 <summary>إظهار الإجابة المرجعية ومعيار المقارنة</summary>
                 <p>{selected.referenceAnswer}</p>
                 <span>دليل المقارنة: {selected.evidence}</span>
-                <a href={selected.source} target="_blank" rel="noreferrer">فتح مصدر الشركة ↗</a>
+                {selected.source && <a href={selected.source} target="_blank" rel="noreferrer">فتح مصدر الشركة ↗</a>}
               </details>
               <div className="grade-area">
                 <div><strong>كيف تقيّم الإجابة؟</strong><span>قيّم صحة المعلومة ووجود دليل مناسب، لا تشابه الكلمات فقط.</span></div>
@@ -851,15 +1006,20 @@ export default function App() {
   const [activeChatId, setActiveChatId] = useState(() => readActiveConversationId(initialConversations));
   const [sending, setSending] = useState(false);
   const [benchmarkResults, setBenchmarkResults] = useState(readSavedResults);
+  const [monitoring, setMonitoring] = useState(null);
+  const [monitoringError, setMonitoringError] = useState("");
   const [selectedCaseId, setSelectedCaseId] = useState(benchmarkCases[0].id);
   const [runningCaseId, setRunningCaseId] = useState("");
   const fileInput = useRef(null);
-  const chatEnd = useRef(null);
+  const conversationRef = useRef(null);
 
   const activeChat = useMemo(
     () => conversations.find((item) => item.id === activeChatId) || conversations[0],
     [conversations, activeChatId],
   );
+
+  const localUsage = useMemo(() => localUsageSnapshot(conversations, benchmarkResults), [conversations, benchmarkResults]);
+  const usageData = monitoring || localUsage;
 
   const fetchDocuments = useCallback(async () => {
     try {
@@ -878,13 +1038,27 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchDocuments();
-  }, [fetchDocuments]);
+  const fetchMonitoring = useCallback(async () => {
+    try {
+      const data = await request("/monitoring/" + PROJECT_ID);
+      setMonitoring(data);
+      setMonitoringError("");
+    } catch (fetchError) {
+      setMonitoring(null);
+      setMonitoringError(fetchError.message);
+    }
+  }, []);
 
   useEffect(() => {
-    chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [activeChat?.messages?.length, sending]);
+    fetchDocuments();
+    fetchMonitoring();
+  }, [fetchDocuments, fetchMonitoring]);
+
+  useEffect(() => {
+    const transcript = conversationRef.current;
+    if (!transcript) return;
+    transcript.scrollTo({ top: transcript.scrollHeight, behavior: "smooth" });
+  }, [activeChat?.id, activeChat?.messages?.length, sending]);
 
   useEffect(() => {
     try {
@@ -1124,7 +1298,7 @@ export default function App() {
     const targetChatId = activeChat.id;
     const history = activeChat.messages
       .filter((message) => ["user", "assistant"].includes(message.role))
-      .slice(-12)
+      .slice(-MAX_CHAT_HISTORY_REQUEST_MESSAGES)
       .map(({ role, content }) => ({ role, content }));
 
     appendMessagesToChat(targetChatId, [{ role: "user", content: query, sources: [] }]);
@@ -1135,11 +1309,12 @@ export default function App() {
       const response = await request("/answer/" + PROJECT_ID, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query, limit: 5, conversation_history: history }),
+        body: JSON.stringify({ query, limit: 3, conversation_history: history, conversation_id: targetChatId, usage_type: "chat" }),
       });
       appendMessagesToChat(targetChatId, [
-        { role: "assistant", content: response.answer, sources: response.sources || [] },
+        { role: "assistant", content: response.answer, sources: response.sources || [], usage: response.usage || null, route: response.route || null },
       ]);
+      fetchMonitoring();
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -1156,12 +1331,13 @@ export default function App() {
       const response = await request("/answer/" + PROJECT_ID, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: testCase.question, limit: 5, conversation_history: [] }),
+        body: JSON.stringify({ query: testCase.question, limit: 3, conversation_history: testCase.conversationHistory || [], conversation_id: "evaluation-" + testCase.id, usage_type: "evaluation" }),
       });
       setBenchmarkResults((current) => ({
         ...current,
-        [testCase.id]: { ...current[testCase.id], answer: response.answer, sources: response.sources || [], grade: null },
+        [testCase.id]: { ...current[testCase.id], answer: response.answer, sources: response.sources || [], usage: response.usage || null, route: response.route || null, routerRoute: response.router_route || response.route || null, retrievalDiagnostics: response.retrieval_diagnostics || [], grade: null },
       }));
+      fetchMonitoring();
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -1236,13 +1412,13 @@ export default function App() {
 
   const toolbarTitle =
     tab === "chat"
-      ? "محادثة المستندات"
-      : tab === "documents"
-        ? "إدارة المستندات والفهرس"
-        : "تقييم جودة الإجابات";
+      ? "المحادثة"
+      : tab === "admin"
+        ? "المعرفة والاستخدام"
+        : "تقييم الإجابات";
 
   return (
-    <div className="app-shell" dir="rtl">
+    <div className="app-shell" data-tab={tab} dir="rtl">
       <header className="topbar">
         <a className="brand" href="#home" aria-label="تيكمان">
           <img src="/teckman-logo.png" alt="TECKMAN" />
@@ -1250,8 +1426,8 @@ export default function App() {
         </a>
         <nav className="main-nav" aria-label="التنقل الرئيسي">
           <button className={tab === "chat" ? "active" : ""} type="button" onClick={() => setTab("chat")}>المحادثة</button>
-          <button className={tab === "documents" ? "active" : ""} type="button" onClick={() => setTab("documents")}>المستندات <span>{documents.length}</span></button>
           <button className={tab === "evaluation" ? "active" : ""} type="button" onClick={() => setTab("evaluation")}>تقييم الإجابات <span>{benchmarkCases.length}</span></button>
+          <button className={tab === "admin" ? "active" : ""} type="button" onClick={() => setTab("admin")}>الإدارة والمراقبة <span>{documents.length}</span></button>
         </nav>
         <div className="topbar-meta"><span className="online-dot" /> نسخة التقييم الفني <b>AI</b></div>
       </header>
@@ -1268,54 +1444,8 @@ export default function App() {
         </section>
 
         <div className="content-layout">
-          <aside className="sidebar">
-            <section className="work-card knowledge-card">
-              <div className="section-heading"><div><span className="section-kicker">مصادر المعرفة</span><h2>قاعدة الشركة</h2></div><span className="heading-icon">▤</span></div>
-              <p className="side-description">ارفع ملف PDF أو TXT لإضافته إلى قاعدة المعرفة، أو أدر الملفات المفهرسة من تبويب المستندات.</p>
-              <form onSubmit={prepareDocument}>
-                <label className={["dropzone", file && "has-file"].filter(Boolean).join(" ")} htmlFor="knowledge-file">
-                  <input ref={fileInput} id="knowledge-file" type="file" accept=".pdf,.txt,application/pdf,text/plain" onChange={handleFileChange} />
-                  <span className="upload-symbol">↑</span>
-                  {file ? <><strong className="file-title">{file.name}</strong><small>{(file.size / 1024 / 1024).toFixed(2)} MB · جاهز للمعالجة</small></> : <><strong>اختر ملف المعرفة</strong><small>PDF أو TXT · الحد الأقصى 20 MB</small></>}
-                </label>
-                <button className="primary-button process-button" type="submit" disabled={!file || busy}>
-                  {busy ? <><span className="spinner" /> جارٍ تجهيز المحتوى...</> : documents.length > 0 ? "إضافة ومعالجة الملف" : "رفع ومعالجة الملف"}
-                  {!busy && <span>←</span>}
-                </button>
-              </form>
-              <div className="workflow-heading"><span>مراحل إعداد المستند</span><small>3 خطوات</small></div>
-              <div className="workflow-list">
-                {steps.map((step) => <WorkflowStep key={step.number} {...step} active={activeStep === step.number} complete={completed || activeStep > step.number} />)}
-              </div>
-              <div className={["knowledge-status", ready && "ready", busy && "busy"].filter(Boolean).join(" ")}>
-                <i />
-                <div>
-                  <strong>{ready ? "قاعدة المعرفة جاهزة" : busy ? "نعالج المستند الآن" : "لا يوجد مستند مفهرس"}</strong>
-                  <span>
-                    {ready
-                      ? `${documents.length} مستند · ${totalChunks} مقطع · ${indexedVectors} متجه`
-                      : busy
-                        ? "استخراج النص ثم الفهرسة"
-                        : "ارفع PDF أو TXT لبدء الاستخدام"}
-                  </span>
-                </div>
-              </div>
-              <button className="manage-docs-link" type="button" onClick={() => setTab("documents")}>
-                عرض المستندات ومسح الفهرس ←
-              </button>
-              {error && <div className="error-box" role="alert"><strong>تعذر إكمال العملية</strong><span>{error}</span></div>}
-              {file && <button className="change-file" type="button" onClick={() => { if (fileInput.current) fileInput.current.value = ""; fileInput.current?.click(); }} disabled={busy}>اختيار ملف آخر</button>}
-            </section>
-
-            <section className="policy-card">
-              <div className="policy-icon">!</div>
-              <div><strong>لا نخمن الأسعار أو المخزون</strong><p>لو المعلومة غير موجودة في المستند، المساعد يوضح ذلك ويوجه لطلب تأكيد رسمي.</p></div>
-            </section>
-
-            <div className="sidebar-foot"><span>هوية تيكمان</span><b>كحلي · برتقالي</b><small>نسخة محلية للتقييم الفني</small></div>
-          </aside>
-
           <div className="primary-content">
+            {error && <div className="global-error" role="alert"><div><strong>تعذر إكمال العملية</strong><span>{error}</span></div><button type="button" onClick={() => setError("")} aria-label="إغلاق التنبيه">×</button></div>}
             <div className="content-toolbar"><div><span className="toolbar-kicker">مركز المعرفة</span><strong>{toolbarTitle}</strong></div><div className="toolbar-tags"><span>FastAPI</span><span>RAG</span><span>Qdrant</span></div></div>
             {tab === "chat" ? (
               <ChatView
@@ -1330,24 +1460,36 @@ export default function App() {
                 onNewChat={startNewChat}
                 onSelectChat={selectChat}
                 onDeleteChat={deleteChat}
-                chatEnd={chatEnd}
+                conversationRef={conversationRef}
                 onSuggestion={chooseSuggestion}
               />
-            ) : tab === "documents" ? (
+            ) : tab === "admin" ? (
               <DocumentsView
+                file={file}
+                fileInput={fileInput}
+                conversations={conversations}
                 documents={documents}
                 totalChunks={totalChunks}
                 indexedVectors={indexedVectors}
                 ready={ready}
                 busy={busy}
                 docActionBusy={docActionBusy}
+                activeStep={activeStep}
+                completed={completed}
+                steps={steps}
+                usageData={usageData}
+                usageIsLive={Boolean(monitoring)}
+                monitoringError={monitoringError}
                 notice={notice}
                 onDismissNotice={() => setNotice(null)}
+                onFileChange={handleFileChange}
+                onUploadSubmit={prepareDocument}
                 onReindex={reindexDocuments}
                 onClearEmbeddings={clearEmbeddingsOnly}
                 onClearAllDocuments={clearAllDocuments}
                 onDeleteDocument={deleteSingleDocument}
                 onRefresh={fetchDocuments}
+                onRefreshUsage={fetchMonitoring}
               />
             ) : (
               <EvaluationView

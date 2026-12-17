@@ -4,12 +4,14 @@ from app.core.dependencies import (
     get_chunk_repository,
     get_project_repository,
     get_rag_service,
+    get_usage_repository,
     validate_project_id,
 )
 from app.core.enums import ResponseSignal
 from app.api.schemas.nlp import PushRequest, SearchRequest
-from app.repositories.mongo import ChunkRepository, ProjectRepository
+from app.repositories.mongo import ChunkRepository, ProjectRepository, UsageRepository
 from app.services.rag import RAGService
+from app.services.token_usage import unavailable_usage
 import logging
 logger = logging.getLogger('uvicorn.error')
 
@@ -135,6 +137,7 @@ async def answer_project(
     project_id: str = Depends(validate_project_id),
     project_repository: ProjectRepository = Depends(get_project_repository),
     rag_service: RAGService = Depends(get_rag_service),
+    usage_repository: UsageRepository = Depends(get_usage_repository),
 ):
     project = await project_repository.get_project_or_create_one(project_id=project_id)
 
@@ -145,12 +148,46 @@ async def answer_project(
                 "Signal":ResponseSignal.PROJECT_NOT_FOUND.value
             })
 
-    answer,full_prompt,chat_history,documents_with_scores = rag_service.answer_question(
-        project=project,
-        query=search_request.query,
-        limit=search_request.limit,
-        conversation_history=search_request.conversation_history,
-    )
+    answer_with_usage = getattr(rag_service, "answer_question_with_usage", None)
+    answer_route = None
+    router_route = None
+    retrieval_diagnostics = []
+    if callable(answer_with_usage):
+        result = answer_with_usage(
+            project=project,
+            query=search_request.query,
+            limit=search_request.limit,
+            conversation_history=search_request.conversation_history,
+            include_diagnostics=search_request.usage_type == "evaluation",
+        )
+        if len(result) == 8:
+            answer, full_prompt, chat_history, documents_with_scores, usage, answer_route, retrieved_candidates, router_route = result
+            retrieval_diagnostics = [
+                {
+                    "source": str((doc.metadata or {}).get("source", "Unknown document")).replace("\\", "/").rsplit("/", 1)[-1],
+                    "page": int((doc.metadata or {}).get("page")) + 1 if (doc.metadata or {}).get("page") is not None else None,
+                    "score": round(float(doc.score), 4),
+                    "excerpt": " ".join((doc.text or "").split())[:240],
+                }
+                for doc in retrieved_candidates
+            ]
+        elif len(result) == 7:
+            answer, full_prompt, chat_history, documents_with_scores, usage, answer_route, retrieved_candidates = result
+            router_route = answer_route
+        elif len(result) == 6:
+            answer, full_prompt, chat_history, documents_with_scores, usage, answer_route = result
+            router_route = answer_route
+        else:
+            answer, full_prompt, chat_history, documents_with_scores, usage = result
+            router_route = answer_route
+    else:
+        answer, full_prompt, chat_history, documents_with_scores = rag_service.answer_question(
+            project=project,
+            query=search_request.query,
+            limit=search_request.limit,
+            conversation_history=search_request.conversation_history,
+        )
+        usage = unavailable_usage()
 
     if not answer:
         return JSONResponse(
@@ -158,6 +195,18 @@ async def answer_project(
             content={
                 "Signal":ResponseSignal.ANSWER_GENERATION_FAILED.value
             })
+
+    if search_request.conversation_id:
+        try:
+            await usage_repository.record_answer_usage(
+                project_id=project_id,
+                conversation_id=search_request.conversation_id,
+                usage_type=search_request.usage_type,
+                usage=usage,
+            )
+        except Exception:
+            # Metrics are best effort and must not turn a valid answer into an error.
+            logger.exception("Could not persist token usage metrics")
     
     # Prepare documents with their scores for the response
     documents_info = []
@@ -184,4 +233,8 @@ async def answer_project(
             "Signal":ResponseSignal.ANSWER_GENERATION_SUCCESS.value,
             "answer":answer,
             "sources":documents_info,
+            "usage": usage,
+            "route": answer_route,
+            "router_route": router_route or answer_route,
+            "retrieval_diagnostics": retrieval_diagnostics,
         })

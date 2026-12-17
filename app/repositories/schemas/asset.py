@@ -10,6 +10,7 @@ class Asset(BaseModel):
     asset_type: str = Field(..., min_length=1) # type of the asset and it must be grater than 0
     asset_name: str = Field(..., min_length=1) 
     asset_size: int = Field(ge=0, default=None) #size in mb of file and it must be grater than 0
+    content_sha256: Optional[str] = Field(default=None, min_length=64, max_length=64)
     asset_config: dict = Field(default=None) # configuration of the asset and it will be optional 
     asset_pushed_at: datetime = Field(default_factory=datetime.utcnow) # time of the asset pushed to the database 
 

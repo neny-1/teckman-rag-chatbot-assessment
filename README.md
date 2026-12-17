@@ -10,7 +10,7 @@ This project is a **modular monolith**: one repository and one Python applicatio
 flowchart LR
     Browser[React UI] -->|/api requests| API[FastAPI]
     API --> S[Application services]
-    S --> Mongo[(MongoDB: projects, files, chunks)]
+    S --> Mongo[(MongoDB: projects, files, chunks, usage totals)]
     S --> Q[(Qdrant: embeddings)]
     S --> LLM[Embedding and chat provider]
     API --> UI[Built UI in app/static]
@@ -21,7 +21,7 @@ flowchart LR
 | `app/api/` | HTTP routes and request schemas |
 | `app/core/` | Settings, FastAPI dependencies, enums, and shared paths |
 | `app/services/` | File ingestion, RAG, retrieval, indexing, and answering logic |
-| `app/repositories/` | MongoDB persistence and document schemas |
+| `app/repositories/` | MongoDB persistence, token usage summaries, and document schemas |
 | `app/providers/` | LLM, embeddings, and vector database integrations |
 | `app/prompts/` | Localized prompt templates |
 | `frontend/` | React source and Vite configuration |
@@ -37,7 +37,7 @@ flowchart LR
 - MongoDB running locally
 - An LLM provider API key and a model available to that account
 
-Qdrant runs in embedded local mode inside the Python app, and embeddings default to `FastEmbed` (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `384` dimensions) running locally via ONNX—so only one LLM chat API key is required. If you switch `EMBEDDING_BACKEND` or `EMBEDDING_MODEL_ID`, keep `EMBEDDING_MODEL_SIZE` in sync and re-index.
+Qdrant runs in embedded local mode inside the Python app, and embeddings default to `FastEmbed` (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `384` dimensions) running locally via ONNX—so only one LLM chat API key is required. Embedded Qdrant takes an exclusive lock on `data/database/qdrant_db`, so run only one app process against that folder (one Uvicorn worker). If you need concurrent API workers, use Qdrant Server instead. If you switch `EMBEDDING_BACKEND` or `EMBEDDING_MODEL_ID`, keep `EMBEDDING_MODEL_SIZE` in sync and re-index.
 
 ## Run locally on Windows
 
@@ -68,6 +68,12 @@ GENERATION_MODEL_ID=your_available_chat_model
 ```
 
 Keep the real API key in `.env`. It is excluded from Git. Never put it in the React app or commit it.
+
+To control how much earlier conversation the model can use, set `CHAT_HISTORY_MAX_MESSAGES` in the root `.env`. The allowed range is `0`–`24`; the default `6` means up to six individual user/assistant messages (roughly three exchanges). Set it to `0` to disable chat history. Restart FastAPI after changing it; no frontend rebuild is needed.
+
+```dotenv
+CHAT_HISTORY_MAX_MESSAGES=6
+```
 
 ### 3. Build the frontend
 
@@ -124,6 +130,10 @@ The displayed score is `(correct + 0.5 × partial) ÷ manually graded cases × 1
 
 The PDF is a demo knowledge source compiled from public Teckman pages. Published prices and live stock were not found in the reviewed pages, so the reference instructs the chatbot to disclose when these details are unavailable and direct users to request confirmation. Check specifications and product availability with the company before using them commercially.
 
+### Admin and usage monitoring
+
+The **الإدارة والمراقبة** tab holds the knowledge-file uploader, indexed-document controls, and usage dashboard. Uploads are checked by SHA-256 content hash so identical files are rejected even if their filenames differ. Chat and evaluation requests report provider-reported prompt/completion token counts when available; aggregate totals are stored in MongoDB without storing conversation text in the usage collection. Embeddings produced locally by FastEmbed are not included, and providers that omit usage are marked as unreported rather than assigned an estimated token count.
+
 ## Main API routes
 
 All API routes use the `/api` prefix.
@@ -141,6 +151,7 @@ All API routes use the `/api` prefix.
 | `GET` | `/api/info/{project_id}` | Read vector collection information |
 | `POST` | `/api/search/{project_id}` | Inspect semantic retrieval results |
 | `POST` | `/api/answer/{project_id}` | Generate an evidence-grounded answer with sources |
+| `GET` | `/api/monitoring/{project_id}` | Read aggregate questions and provider-reported token usage |
 
 ## Current scope
 

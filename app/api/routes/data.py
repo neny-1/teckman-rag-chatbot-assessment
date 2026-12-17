@@ -1,4 +1,5 @@
 from datetime import datetime
+import asyncio
 from pathlib import Path
 from bson.objectid import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
@@ -7,6 +8,7 @@ from app.core.enums import ResponseSignal, AssetTypeEnum
 import aiofiles  
 import os
 import logging
+from pymongo.errors import DuplicateKeyError
 from app.core.config import get_settings, Settings
 from app.core.dependencies import (
     get_asset_repository,
@@ -49,6 +51,33 @@ async def upload_data(
             }
         )
     
+    content_sha256 = await file_service.sha256_upload(file)
+    existing_assets = await asset_repository.get_all_project_assets(
+        asset_project_id=project.id,
+        asset_type=AssetTypeEnum.FILE.value,
+    )
+    project_dir = Path(ProjectFilesService().get_project_path(project_id=project_id))
+    for existing_asset in existing_assets:
+        existing_hash = getattr(existing_asset, "content_sha256", None)
+        legacy_path = project_dir / existing_asset.asset_name
+        if not existing_hash and legacy_path.is_file():
+            existing_hash = await asyncio.to_thread(file_service.sha256_path, str(legacy_path))
+            try:
+                await asset_repository.set_content_sha256(existing_asset.id, existing_hash)
+            except DuplicateKeyError:
+                # Legacy libraries may already contain duplicate files. Continue
+                # checking without interrupting a valid new upload.
+                pass
+        if existing_hash and existing_hash == content_sha256:
+            return JSONResponse(
+                status_code=status.HTTP_409_CONFLICT,
+                content={
+                    "signal": "duplicate_file",
+                    "detail": f"هذا الملف موجود بالفعل باسم «{existing_asset.asset_name.split('_', 1)[-1]}». لم يتم رفع نسخة ثانية.",
+                    "existing_document": existing_asset.asset_name.split("_", 1)[-1],
+                },
+            )
+
     # 
     file_path,file_id = file_service.generate_unique_filename(
         orig_file_name=file.filename,
@@ -61,7 +90,28 @@ async def upload_data(
                 await f.write(chunk)      
 
     # error while uploading the file                 
+        asset_resource = Asset(
+            asset_project_id=project.id,
+            asset_type=AssetTypeEnum.FILE.value,
+            asset_name=file_id,
+            asset_size=os.path.getsize(file_path),
+            content_sha256=content_sha256,
+        )
+        await asset_repository.create_asset(asset=asset_resource)
+    except DuplicateKeyError:
+        Path(file_path).unlink(missing_ok=True)
+        duplicate = await asset_repository.get_asset_by_content_sha256(project.id, content_sha256)
+        existing_name = duplicate.asset_name.split("_", 1)[-1] if duplicate else file.filename
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "signal": "duplicate_file",
+                "detail": f"هذا الملف موجود بالفعل باسم «{existing_name}». لم يتم رفع نسخة ثانية.",
+                "existing_document": existing_name,
+            },
+        )
     except Exception as e:
+        Path(file_path).unlink(missing_ok=True)
         logger.error(f"error while uploading the file :{e}")
         return JSONResponse(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -69,16 +119,6 @@ async def upload_data(
                     "signal": ResponseSignal.FILL_FAILED_upload.value
                 }
         )
-
-    # store the assets into the database
-    asset_resource = Asset(
-        asset_project_id=project.id,
-        asset_type=AssetTypeEnum.FILE.value,
-        asset_name=file_id,
-        asset_size=os.path.getsize(file_path)
-    )
-
-    asset_record = await asset_repository.create_asset(asset=asset_resource)
 
     return JSONResponse(
             content={
