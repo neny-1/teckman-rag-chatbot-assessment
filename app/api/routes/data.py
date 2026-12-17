@@ -91,6 +91,7 @@ async def upload_data(
 async def process_endpoint(
     process_request: ProcessRequest,
     project_id: str = Depends(validate_project_id),
+    app_settings: Settings = Depends(get_settings),
     project_repository: ProjectRepository = Depends(get_project_repository),
     asset_repository: AssetRepository = Depends(get_asset_repository),
     chunk_repository: ChunkRepository = Depends(get_chunk_repository),
@@ -143,7 +144,7 @@ async def process_endpoint(
             }
         )
     
-    ingestion_service = DocumentIngestionService(project_id=project_id)
+    ingestion_service = DocumentIngestionService(project_id=project_id, settings=app_settings)
 
     no_records = 0
     no_files = 0
@@ -183,6 +184,8 @@ async def process_endpoint(
                     **chunk.metadata,
                     # Keep a user-facing file name instead of leaking the local path.
                     "source": file_id.split("_", 1)[-1],
+                    "urls": ingestion_service.extract_urls(chunk.page_content)
+                    or chunk.metadata.get("urls", []),
                 },
                 chunk_order=i+1,
                 chunk_project_id=project.id,
@@ -302,7 +305,19 @@ async def delete_project_document(
         project_id=project.id,
         asset_id=asset.id,
     )
-    await asset_repository.delete_asset_by_id(asset_project_id=project.id, asset_id=asset.id)
+    deleted_assets = await asset_repository.delete_asset_by_id(
+        asset_project_id=project.id,
+        asset_id=asset.id,
+    )
+    remaining_assets = await asset_repository.get_all_project_assets(
+        asset_project_id=project.id,
+        asset_type=AssetTypeEnum.FILE.value,
+    )
+    if not remaining_assets:
+        deleted_chunks += await chunk_repository.delete_chunks_by_project_id(
+            project_id=project.id
+        )
+
     ok, indexed_vectors = await rag_service.index_project_from_repository(
         project=project,
         chunk_repository=chunk_repository,
@@ -316,6 +331,7 @@ async def delete_project_document(
 
     return {
         "signal": "document_deleted",
+        "deleted_assets": deleted_assets,
         "deleted_chunks": deleted_chunks,
         "indexed_vectors": indexed_vectors,
     }

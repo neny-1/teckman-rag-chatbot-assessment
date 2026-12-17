@@ -50,28 +50,61 @@ class _FakeRAGService:
         self.reset_calls += 1
         return True
 
+    async def index_project_from_repository(self, project, chunk_repository, do_reset=False):
+        self.reindex_calls = getattr(self, "reindex_calls", 0) + 1
+        return True, 0
+
 
 class _FakeAssetRepository:
     def __init__(self, assets=None):
-        self._assets = assets or []
+        self._assets = list(assets or [])
+        self.deleted_asset_ids = []
 
     async def get_all_project_assets(self, asset_project_id, asset_type):
         return self._assets
 
+    async def get_asset_by_id(self, asset_project_id, asset_id: str):
+        for asset in self._assets:
+            if str(asset.id) == str(asset_id):
+                return asset
+        return None
+
+    async def delete_asset_by_id(self, asset_project_id, asset_id: str):
+        before = len(self._assets)
+        self._assets = [a for a in self._assets if str(a.id) != str(asset_id)]
+        deleted = before - len(self._assets)
+        if deleted:
+            self.deleted_asset_ids.append(str(asset_id))
+        return deleted
+
     async def delete_assets_by_project_id(self, asset_project_id):
-        return len(self._assets)
+        count = len(self._assets)
+        self._assets = []
+        return count
 
 
 class _FakeChunkRepository:
     def __init__(self, counts=None, total=0):
-        self._counts = counts or {}
+        self._counts = dict(counts or {})
         self._total = total
+        self.deleted_asset_chunks = []
+        self.deleted_project_calls = 0
 
     async def count_chunks_by_asset(self, project_id):
         return self._counts, self._total
 
+    async def delete_chunks_by_asset_id(self, project_id, asset_id):
+        removed = self._counts.pop(str(asset_id), 0)
+        self._total = max(0, self._total - removed)
+        self.deleted_asset_chunks.append(str(asset_id))
+        return removed
+
     async def delete_chunks_by_project_id(self, project_id):
-        return self._total
+        removed = self._total
+        self._total = 0
+        self._counts.clear()
+        self.deleted_project_calls += 1
+        return removed
 
 
 class APIRoutesTests(unittest.TestCase):
@@ -141,7 +174,16 @@ class APIRoutesTests(unittest.TestCase):
         self.assertEqual(body["answer"], "Grounded reply")
         self.assertEqual(
             body["sources"],
-            [{"label": "S1", "source": "manual.pdf", "page": 3, "score": 0.9123}],
+            [
+                {
+                    "label": "S1",
+                    "source": "manual.pdf",
+                    "page": 3,
+                    "score": 0.9123,
+                    "urls": [],
+                    "excerpt": "Evidence snippet",
+                }
+            ],
         )
 
     def test_search_endpoint_handles_empty_results(self):
@@ -248,6 +290,81 @@ class APIRoutesTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(fake_rag.reset_calls, 1)
         self.assertEqual(response.json()["Signal"], "vector_index_cleared")
+
+    def test_answer_endpoint_exposes_source_urls(self):
+        fake_docs = [
+            RetrievedDocument(
+                text="خدمات ما بعد البيع متوفرة على الموقع الرسمي.",
+                score=0.92,
+                metadata={
+                    "source": "teckman_company_knowledge_ar.pdf",
+                    "page": 7,
+                    "urls": ["https://teckmance.com/after-sales/"],
+                },
+            )
+        ]
+        app.dependency_overrides[get_project_repository] = lambda: _FakeProjectRepository()
+        app.dependency_overrides[get_rag_service] = lambda: _FakeRAGService(
+            answer_payload=("الإجابة موثقة [S1].", "prompt", [], fake_docs)
+        )
+
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/answer/teckman-interview-demo",
+                json={"query": "ما هي خدمات ما بعد البيع؟", "limit": 5},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["sources"][0]["source"], "teckman_company_knowledge_ar.pdf")
+        self.assertEqual(body["sources"][0]["page"], 8)
+        self.assertEqual(body["sources"][0]["urls"], ["https://teckmance.com/after-sales/"])
+        self.assertEqual(body["sources"][0]["excerpt"], "خدمات ما بعد البيع متوفرة على الموقع الرسمي.")
+
+    def test_delete_single_document_deletes_disk_mongo_and_refreshes_vectors(self):
+        from pathlib import Path
+        from app.core.paths import get_project_upload_dir
+
+        project_id = "test-delete-doc"
+        upload_dir = get_project_upload_dir(project_id)
+        asset_id = ObjectId()
+        asset_name = f"tmp_{asset_id}.txt"
+        test_file = upload_dir / asset_name
+        test_file.write_text("temporary content", encoding="utf-8")
+
+        fake_asset = SimpleNamespace(
+            id=asset_id,
+            asset_name=asset_name,
+            asset_size=17,
+            asset_pushed_at=None,
+        )
+        asset_repo = _FakeAssetRepository([fake_asset])
+        chunk_repo = _FakeChunkRepository(counts={str(asset_id): 4}, total=4)
+        fake_rag = _FakeRAGService()
+
+        app.dependency_overrides[get_project_repository] = lambda: _FakeProjectRepository()
+        app.dependency_overrides[get_asset_repository] = lambda: asset_repo
+        app.dependency_overrides[get_chunk_repository] = lambda: chunk_repo
+        app.dependency_overrides[get_rag_service] = lambda: fake_rag
+
+        try:
+            with TestClient(app) as client:
+                response = client.delete(f"/api/documents/{project_id}/{asset_id}")
+
+            self.assertEqual(response.status_code, 200)
+            body = response.json()
+            self.assertEqual(body["signal"], "document_deleted")
+            self.assertEqual(body["deleted_assets"], 1)
+            self.assertEqual(body["deleted_chunks"], 4)
+            self.assertEqual(body["indexed_vectors"], 0)
+            self.assertFalse(test_file.exists())
+            self.assertEqual(asset_repo.deleted_asset_ids, [str(asset_id)])
+            self.assertEqual(chunk_repo.deleted_asset_chunks, [str(asset_id)])
+            self.assertGreaterEqual(chunk_repo.deleted_project_calls, 1)
+            self.assertEqual(fake_rag.reindex_calls, 1)
+        finally:
+            test_file.unlink(missing_ok=True)
+            Path(upload_dir).rmdir() if upload_dir.exists() and not any(upload_dir.iterdir()) else None
 
 
 if __name__ == "__main__":

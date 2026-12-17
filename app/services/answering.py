@@ -2,6 +2,7 @@ import re
 
 
 _CITED_SOURCE_PATTERN = re.compile(r"(?<![A-Za-z0-9_])S(\d+)\b")
+_GHOST_CITATION_TAG_PATTERN = re.compile(r"\s*\[S(\d+)\]")
 
 
 class AnsweringService:
@@ -26,21 +27,40 @@ class AnsweringService:
             return "unknown"
 
     @staticmethod
-    def _extract_cited_documents(answer: str, relevant_documents: list) -> list:
-        """Return only the retrieved passages actually cited via [S1]..[Sn] in the answer."""
+    def _extract_cited_documents(answer: str, relevant_documents: list) -> tuple[str, list]:
+        """Return answer with sequential [S1]..[Sk] tags and matching cited passages."""
         if not relevant_documents:
-            return []
+            return answer, []
 
         cited_docs = []
-        seen_indices = set()
+        index_to_new_num: dict[int, int] = {}
         for match in _CITED_SOURCE_PATTERN.findall(answer or ""):
             idx = int(match) - 1
-            if 0 <= idx < len(relevant_documents) and idx not in seen_indices:
-                seen_indices.add(idx)
+            if 0 <= idx < len(relevant_documents) and idx not in index_to_new_num:
+                index_to_new_num[idx] = len(cited_docs) + 1
                 cited_docs.append(relevant_documents[idx])
-        return cited_docs
 
-    def answer(self, query: str, retrieved_documents: list, conversation_history: list = None):
+        if not cited_docs:
+            return answer, []
+
+        normalized_answer = re.sub(
+            r"\[S(\d+)\]",
+            lambda m: (
+                f"[S{index_to_new_num[int(m.group(1)) - 1]}]"
+                if (int(m.group(1)) - 1) in index_to_new_num
+                else m.group(0)
+            ),
+            answer,
+        )
+        return normalized_answer, cited_docs
+
+    def answer(
+        self,
+        query: str,
+        retrieved_documents: list,
+        conversation_history: list = None,
+        max_documents: int | None = None,
+    ):
         no_answer = self.template_parser.get_template(group="rag", key="no_answer")
 
         sorted_documents = sorted(
@@ -48,11 +68,22 @@ class AnsweringService:
             key=lambda document: document.score,
             reverse=True,
         )
-        relevant_documents = [
-            document
-            for document in sorted_documents
-            if document.score >= self.settings.RAG_MIN_RELEVANCE_SCORE
-        ]
+        relevant_documents = []
+        seen_passages = set()
+        for document in sorted_documents:
+            if document.score < self.settings.RAG_MIN_RELEVANCE_SCORE:
+                continue
+            dedup_key = (
+                " ".join((document.text or "").split()),
+                self._display_source(document.metadata),
+                self._display_page(document.metadata),
+            )
+            if dedup_key in seen_passages:
+                continue
+            seen_passages.add(dedup_key)
+            relevant_documents.append(document)
+            if max_documents and len(relevant_documents) >= max_documents:
+                break
 
         if relevant_documents:
             document_prompts = "\n".join(
@@ -110,5 +141,9 @@ class AnsweringService:
             return no_answer, full_prompt, chat_history, []
 
         answer = answer.strip()
-        sources = self._extract_cited_documents(answer, relevant_documents)
+        answer = _GHOST_CITATION_TAG_PATTERN.sub(
+            lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(relevant_documents) else "",
+            answer,
+        ).strip()
+        answer, sources = self._extract_cited_documents(answer, relevant_documents)
         return answer, full_prompt, chat_history, sources

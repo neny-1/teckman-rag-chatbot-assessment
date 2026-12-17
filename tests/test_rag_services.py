@@ -11,6 +11,7 @@ from app.providers.llm.providers.openai_provider import OpenAIProvider
 from app.repositories.schemas import DataChunks, Project, RetrievedDocument
 from app.services.answering import AnsweringService
 from app.services.indexing import VectorIndexingService
+from app.services.ingestion import DocumentIngestionService
 from app.services.rag import RAGService
 from app.services.retrieval import RetrievalService
 
@@ -126,6 +127,7 @@ class AnsweringServiceTests(unittest.TestCase):
         docs = [
             RetrievedDocument(text="Weak snippet", score=0.20, metadata={"source": "doc.pdf", "page": 0}),
         ]
+        self.generation_client.response = "Test grounded answer [S1]"
         answer, full_prompt, chat_history, sources = self.service.answer(
             query="What is the price?",
             retrieved_documents=docs,
@@ -181,6 +183,35 @@ class AnsweringServiceTests(unittest.TestCase):
         )
         self.assertEqual(answer, "أهلاً بك! كيف يمكنني مساعدتك؟")
         self.assertEqual(sources, [])
+
+    def test_deduplicates_identical_passages_before_prompting(self):
+        docs = [
+            RetrievedDocument(text="Repeated  chunk", score=0.90, metadata={"source": "a/doc.pdf", "page": 2}),
+            RetrievedDocument(text="Repeated chunk", score=0.80, metadata={"source": "doc.pdf", "page": 2}),
+            RetrievedDocument(text="Distinct chunk", score=0.70, metadata={"source": "doc.pdf", "page": 4}),
+        ]
+        self.generation_client.response = "Grounded [S1] and [S2]"
+        _, full_prompt, _, sources = self.service.answer(
+            query="What is inside?",
+            retrieved_documents=docs,
+        )
+        self.assertEqual(full_prompt.count("Repeated"), 1)
+        self.assertIn("[S2]: doc.pdf, page 5", full_prompt)
+        self.assertEqual([s.text for s in sources], ["Repeated  chunk", "Distinct chunk"])
+
+    def test_renumbers_skipped_citations_to_match_returned_sources(self):
+        docs = [
+            RetrievedDocument(text="Chunk 1", score=0.90, metadata={"source": "doc.pdf", "page": 0}),
+            RetrievedDocument(text="Chunk 2", score=0.80, metadata={"source": "doc.pdf", "page": 1}),
+            RetrievedDocument(text="Chunk 3", score=0.70, metadata={"source": "doc.pdf", "page": 2}),
+        ]
+        self.generation_client.response = "Support info [S3] and quote details [S2]."
+        answer, _, _, sources = self.service.answer(
+            query="What support exists?",
+            retrieved_documents=docs,
+        )
+        self.assertEqual(answer, "Support info [S1] and quote details [S2].")
+        self.assertEqual([s.text for s in sources], ["Chunk 3", "Chunk 2"])
 
 
 class VectorIndexingAndRetrievalTests(unittest.TestCase):
@@ -358,6 +389,52 @@ class VectorIndexingAndRetrievalTests(unittest.TestCase):
         self.assertEqual(recorded[1], ["query: Arabic query"])
         self.assertEqual(doc_vecs, [[0.1, 0.2, 0.3]])
         self.assertEqual(query_vec, [0.1, 0.2, 0.3])
+
+    def test_ingestion_clean_text_strips_footnotes_and_normalizes_ligatures(self):
+        service = DocumentIngestionService("demo", settings=Settings(_env_file=None))
+        raw = "ا\ufef9جابة عن األسعار ]16[ وتدريب العمالء على االستخدام اآلمن ]2[]1[ والمراجع [12] المتوفرة."
+        cleaned = service.clean_text(raw)
+        self.assertEqual(cleaned, "الإجابة عن الأسعار وتدريب العملاء على الاستخدام الآمن والمراجع المتوفرة.")
+
+    def test_ingestion_extract_urls_returns_clean_unique_links(self):
+        service = DocumentIngestionService("demo", settings=Settings(_env_file=None))
+        text = (
+            "راجع https://teckmance.com/ar/، وكذلك "
+            "https://teckmance.com/after-sales/؛ ومرة أخرى https://teckmance.com/ar/."
+        )
+        urls = service.extract_urls(text)
+        self.assertEqual(
+            urls,
+            ["https://teckmance.com/ar/", "https://teckmance.com/after-sales/"],
+        )
+
+    def test_ingestion_uses_configured_patterns_from_settings(self):
+        custom_settings = Settings(
+            _env_file=None,
+            INGESTION_STRIP_PATTERN=r"\{NOTE-\d+\}",
+            INGESTION_REGEX_REPLACEMENTS=[[r"v(\d+)", r"version \1"]],
+            INGESTION_TEXT_REPLACEMENTS={"foo": "bar"},
+            INGESTION_URL_PATTERN=r"https://custom\.example/\S+",
+        )
+        service = DocumentIngestionService("demo", settings=custom_settings)
+        self.assertEqual(service.clean_text("foo {NOTE-1} v2"), "bar version 2")
+        self.assertEqual(
+            service.extract_urls("Visit https://other.com and https://custom.example/docs"),
+            ["https://custom.example/docs"],
+        )
+
+    def test_rag_prompts_encourage_natural_followup_without_dropping_grounding(self):
+        for lang, expected_phrases in (
+            ("ar", ("بلا قوالب ولا مصطلحات داخلية", "سؤال متابعة", "[S1]")),
+            ("en", ("No Meta-Talk", "follow-up question", "[S1]")),
+        ):
+            parser = TemplateParser(language=lang, default_language="en")
+            system_text = parser.get_template(group="rag", key="system_prompt")
+            footer_text = parser.get_template(group="rag", key="footer_prompt", vars={"query": "hello"})
+            for phrase in expected_phrases:
+                self.assertIn(phrase, system_text)
+            self.assertNotIn("محمد", system_text)
+            self.assertIn("hello", footer_text)
 
 
 if __name__ == "__main__":

@@ -86,19 +86,179 @@ function formatShortTime(iso) {
   }
 }
 
-function SourceList({ sources = [] }) {
+function renderInlineNodes(text, { onCiteClick, activeLabel } = {}) {
+  if (!text) return null;
+  const pattern = /(\*\*[^*\n]+?\*\*|`[^`\n]+?`|\[S\d+\])/g;
+  const nodes = [];
+  let lastIndex = 0;
+  let match;
+  let keyIndex = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      nodes.push(<strong key={"b-" + keyIndex++}>{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith("`") && token.endsWith("`")) {
+      nodes.push(<code className="msg-code" key={"c-" + keyIndex++} dir="ltr">{token.slice(1, -1)}</code>);
+    } else if (token.startsWith("[S") && token.endsWith("]")) {
+      const label = token.slice(1, -1);
+      nodes.push(
+        <button
+          key={"s-" + keyIndex++}
+          type="button"
+          className={["inline-cite", activeLabel === label && "is-active"].filter(Boolean).join(" ")}
+          onClick={() => onCiteClick?.(label)}
+          title={"عرض المصدر " + label}
+        >
+          {label}
+        </button>,
+      );
+    }
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
+function FormattedMessage({ content = "", onCiteClick, activeLabel = "" }) {
+  const lines = String(content || "").replace(/\r\n/g, "\n").split("\n");
+  const blocks = [];
+  let paragraphLines = [];
+  let listType = null;
+  let listItems = [];
+
+  function flushParagraph() {
+    if (!paragraphLines.length) return;
+    blocks.push({ type: "para", lines: paragraphLines });
+    paragraphLines = [];
+  }
+
+  function flushList() {
+    if (!listItems.length) return;
+    blocks.push({ type: listType, items: listItems });
+    listType = null;
+    listItems = [];
+  }
+
+  lines.forEach((rawLine) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushParagraph();
+      flushList();
+      return;
+    }
+
+    const headingMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
+    if (headingMatch) {
+      flushParagraph();
+      flushList();
+      blocks.push({ type: "heading", text: headingMatch[1] });
+      return;
+    }
+
+    const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (ulMatch) {
+      flushParagraph();
+      if (listType && listType !== "ul") flushList();
+      listType = "ul";
+      listItems.push(ulMatch[1]);
+      return;
+    }
+
+    const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+    if (olMatch) {
+      flushParagraph();
+      if (listType && listType !== "ol") flushList();
+      listType = "ol";
+      listItems.push(olMatch[1]);
+      return;
+    }
+
+    flushList();
+    paragraphLines.push(trimmed);
+  });
+
+  flushParagraph();
+  flushList();
+
+  return (
+    <div className="formatted-message">
+      {blocks.map((block, index) => {
+        if (block.type === "heading") {
+          return (
+            <h4 className="msg-heading" key={"h-" + index}>
+              {renderInlineNodes(block.text, { onCiteClick, activeLabel })}
+            </h4>
+          );
+        }
+        if (block.type === "ul" || block.type === "ol") {
+          const Tag = block.type === "ol" ? "ol" : "ul";
+          return (
+            <Tag className={["msg-list", block.type === "ol" && "msg-ol"].filter(Boolean).join(" ")} key={"l-" + index}>
+              {block.items.map((item, itemIdx) => (
+                <li key={"li-" + itemIdx}>
+                  {renderInlineNodes(item, { onCiteClick, activeLabel })}
+                </li>
+              ))}
+            </Tag>
+          );
+        }
+        return (
+          <p className="msg-para" key={"p-" + index}>
+            {block.lines.map((line, lineIdx) => (
+              <span key={"ln-" + lineIdx}>
+                {lineIdx > 0 ? <br /> : null}
+                {renderInlineNodes(line, { onCiteClick, activeLabel })}
+              </span>
+            ))}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function SourceList({ sources = [], activeLabel = "", onToggleLabel }) {
+  const [internalOpenKey, setInternalOpenKey] = useState("");
   if (!sources.length) return null;
+
   const uniqueSources = [];
   const seen = new Map();
+
   sources.forEach((source, index) => {
+    const label = source.label || "S" + (index + 1);
     const key = (source.source || "") + "::" + (source.page ?? "");
+    const urls = Array.isArray(source.urls) ? source.urls.filter(Boolean) : [];
+    const excerpt = typeof source.excerpt === "string" ? source.excerpt.trim() : "";
+    const score = typeof source.score === "number" ? source.score : null;
+
     const existing = seen.get(key);
     if (existing) {
       existing.count += 1;
+      existing.labels.push(label);
+      if (score !== null && (existing.score === null || score > existing.score)) {
+        existing.score = score;
+      }
+      if (excerpt && !existing.excerpts.includes(excerpt)) {
+        existing.excerpts.push(excerpt);
+      }
+      existing.urls = Array.from(new Set([...existing.urls, ...urls]));
     } else {
       const entry = {
-        ...source,
-        label: source.label || "S" + (index + 1),
+        key,
+        source: source.source || "مستند مرجعي",
+        page: source.page,
+        label,
+        labels: [label],
+        score,
+        excerpts: excerpt ? [excerpt] : [],
+        urls: Array.from(new Set(urls)),
         count: 1,
       };
       seen.set(key, entry);
@@ -106,18 +266,129 @@ function SourceList({ sources = [] }) {
     }
   });
 
+  const resolvedOpenKey = activeLabel
+    ? (uniqueSources.find((item) => item.labels.includes(activeLabel))?.key || internalOpenKey)
+    : internalOpenKey;
+  const activeEntry = uniqueSources.find((item) => item.key === resolvedOpenKey) || null;
+
+  function handleToggle(entry) {
+    if (onToggleLabel) {
+      const next = resolvedOpenKey === entry.key ? "" : entry.label;
+      onToggleLabel(next);
+    } else {
+      setInternalOpenKey((current) => (current === entry.key ? "" : entry.key));
+    }
+  }
+
   return (
-    <div className="source-list" aria-label="مصادر الإجابة">
-      <span className="source-heading">المصادر المستخدمة</span>
-      {uniqueSources.map((source, index) => (
-        <span className="source-chip" key={source.source + "-" + source.page + "-" + index}>
-          <b>{source.label}</b>
-          <span>{source.source || "مستند مرجعي"}</span>
-          {source.page ? <span className="source-page">صفحة {source.page}</span> : null}
-          {source.count > 1 ? <em className="source-count">{source.count} مقاطع</em> : null}
-        </span>
-      ))}
+    <div className="source-panel" aria-label="مصادر الإجابة">
+      <div className="source-panel-head">
+        <div className="source-heading-group">
+          <span className="source-heading">المصادر المستخدمة</span>
+          <span className="source-total-badge">{uniqueSources.length} {uniqueSources.length === 1 ? "مصدر" : "مصادر"}</span>
+        </div>
+        <small className="source-hint">اضغط على أي مصدر لعرض المقطع المرجعي</small>
+      </div>
+
+      <div className="source-list">
+        {uniqueSources.map((entry) => {
+          const isOpen = resolvedOpenKey === entry.key;
+          const matchPct = entry.score ? Math.round(entry.score * 100) : null;
+          const hasDetails = entry.excerpts.length > 0 || entry.urls.length > 0;
+          return (
+            <button
+              type="button"
+              key={entry.key}
+              className={["source-chip", "source-chip-btn", isOpen && "is-open"].filter(Boolean).join(" ")}
+              onClick={() => handleToggle(entry)}
+              aria-expanded={isOpen}
+            >
+              <b>{entry.labels.join(" · ")}</b>
+              <span className="source-file" title={entry.source}>{entry.source}</span>
+              {entry.page ? <span className="source-page">صفحة {entry.page}</span> : null}
+              {matchPct ? <em className="source-score">{matchPct}%</em> : null}
+              {entry.count > 1 ? <em className="source-count">{entry.count} مقاطع</em> : null}
+              {entry.urls.length > 0 ? <em className="source-url-pill">{entry.urls.length} رابط</em> : null}
+              {hasDetails ? <span className="source-caret" aria-hidden="true">{isOpen ? "▴" : "▾"}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeEntry ? (
+        <div className="source-preview-card" role="region" aria-label="تفاصيل المصدر المرجعي">
+          <div className="source-preview-head">
+            <div className="source-preview-meta">
+              <b>{activeEntry.labels.join(" · ")}</b>
+              <span>{activeEntry.source}</span>
+              {activeEntry.page ? <small>صفحة {activeEntry.page}</small> : null}
+              {activeEntry.score ? <small className="source-preview-score">تطابق {Math.round(activeEntry.score * 100)}%</small> : null}
+            </div>
+            <button
+              type="button"
+              className="source-preview-close"
+              onClick={() => handleToggle(activeEntry)}
+              aria-label="إغلاق المعاينة"
+            >
+              ×
+            </button>
+          </div>
+
+          {activeEntry.excerpts.length > 0 ? (
+            <div className="source-excerpts">
+              {activeEntry.excerpts.map((snippet, idx) => (
+                <blockquote className="source-excerpt" key={idx}>
+                  “{snippet}”
+                </blockquote>
+              ))}
+            </div>
+          ) : null}
+
+          {activeEntry.urls.length > 0 ? (
+            <div className="source-links" aria-label="روابط المراجع">
+              {activeEntry.urls.map((url) => (
+                <a
+                  key={url}
+                  className="source-link"
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  dir="ltr"
+                  title={url}
+                >
+                  {url} ↗
+                </a>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+function AssistantAnswerBlock({ content = "", sources = [] }) {
+  const [selectedCite, setSelectedCite] = useState("");
+
+  function handleCiteClick(label) {
+    setSelectedCite((current) => (current === label ? "" : label));
+  }
+
+  return (
+    <>
+      <div className="message-bubble">
+        <FormattedMessage
+          content={content}
+          onCiteClick={handleCiteClick}
+          activeLabel={selectedCite}
+        />
+      </div>
+      <SourceList
+        sources={sources}
+        activeLabel={selectedCite}
+        onToggleLabel={setSelectedCite}
+      />
+    </>
   );
 }
 
@@ -190,8 +461,11 @@ function ChatView({
                 {message.role === "assistant" && <div className="message-mark">ت</div>}
                 <div className="message-body">
                   <div className="message-label">{message.role === "user" ? "أنت" : "مساعد تيكمان الذكي"}<span>•</span>{message.role === "user" ? "سؤال" : "إجابة موثقة"}</div>
-                  <div className="message-bubble">{message.content}</div>
-                  {message.role === "assistant" && <SourceList sources={message.sources} />}
+                  {message.role === "assistant" ? (
+                    <AssistantAnswerBlock content={message.content} sources={message.sources} />
+                  ) : (
+                    <div className="message-bubble">{message.content}</div>
+                  )}
                 </div>
               </article>
             ))}
@@ -262,6 +536,86 @@ function ChatView({
   );
 }
 
+function ConfirmDialog({ dialog, busy, onCancel }) {
+  useEffect(() => {
+    if (!dialog) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === "Escape" && !busy) {
+        onCancel();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [dialog, busy, onCancel]);
+
+  if (!dialog) return null;
+  const isDanger = dialog.tone !== "warning";
+
+  return (
+    <div
+      className="confirm-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div
+        className="confirm-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-dialog-title"
+        dir="rtl"
+      >
+        <div className="confirm-head">
+          <span className={["confirm-icon", isDanger ? "tone-danger" : "tone-warning"].join(" ")}>
+            {isDanger ? "!" : "↺"}
+          </span>
+          <div>
+            <h3 id="confirm-dialog-title">{dialog.title}</h3>
+            <p>{dialog.message}</p>
+          </div>
+        </div>
+        {dialog.details ? <div className="confirm-detail">{dialog.details}</div> : null}
+        <div className="confirm-actions">
+          <button
+            className="text-button confirm-cancel"
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            إلغاء
+          </button>
+          <button
+            className={isDanger ? "danger-button confirm-submit" : "warning-button confirm-submit"}
+            type="button"
+            onClick={dialog.onConfirm}
+            disabled={busy}
+            autoFocus
+          >
+            {busy ? "جارٍ التنفيذ..." : dialog.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NoticeBanner({ notice, onDismiss }) {
+  if (!notice) return null;
+  return (
+    <div className={["notice-banner", notice.tone === "warning" ? "tone-warning" : "tone-success"].join(" ")} role="status">
+      <span className="notice-mark">{notice.tone === "warning" ? "!" : "✓"}</span>
+      <div className="notice-copy">
+        <strong>{notice.title}</strong>
+        {notice.detail ? <span>{notice.detail}</span> : null}
+      </div>
+      <button className="notice-close" type="button" onClick={onDismiss} aria-label="إغلاق التنبيه">
+        ×
+      </button>
+    </div>
+  );
+}
+
 function DocumentsView({
   documents,
   totalChunks,
@@ -269,6 +623,8 @@ function DocumentsView({
   ready,
   busy,
   docActionBusy,
+  notice,
+  onDismissNotice,
   onReindex,
   onClearEmbeddings,
   onClearAllDocuments,
@@ -277,6 +633,7 @@ function DocumentsView({
 }) {
   return (
     <section className="documents-view" aria-label="إدارة المستندات والفهرس">
+      <NoticeBanner notice={notice} onDismiss={onDismissNotice} />
       <div className="evaluation-intro">
         <div>
           <span className="eyebrow">إدارة قاعدة المعرفة</span>
@@ -442,7 +799,9 @@ function EvaluationView({ ready, results, selectedId, setSelectedId, onRun, onGr
           {result?.answer && (
             <div className="answer-review">
               <div className="review-label">إجابة المساعد</div>
-              <div className="review-answer">{result.answer}</div>
+              <div className="review-answer">
+                <FormattedMessage content={result.answer} />
+              </div>
               <SourceList sources={result.sources} />
               <details className="reference-answer">
                 <summary>إظهار الإجابة المرجعية ومعيار المقارنة</summary>
@@ -484,6 +843,8 @@ export default function App() {
   const [docActionBusy, setDocActionBusy] = useState(false);
   const [stage, setStage] = useState("idle");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
   const [tab, setTab] = useState("chat");
   const [draft, setDraft] = useState("");
   const [conversations, setConversations] = useState(initialConversations);
@@ -608,6 +969,7 @@ export default function App() {
     if (documents.length === 0 || busy || docActionBusy) return;
     setDocActionBusy(true);
     setError("");
+    setNotice(null);
     try {
       setStage("process");
       await request("/process/" + PROJECT_ID, {
@@ -616,13 +978,18 @@ export default function App() {
         body: JSON.stringify({ chunk_size: 450, overlap_size: 80, do_reset: true }),
       });
       setStage("index");
-      await request("/store/" + PROJECT_ID, {
+      const storeResult = await request("/store/" + PROJECT_ID, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ do_reset: 1 }),
       });
       await fetchDocuments();
       setStage("ready");
+      setNotice({
+        tone: "success",
+        title: "تمت إعادة فهرسة المستندات بنجاح",
+        detail: `تم تحديث المقاطع في MongoDB وفهرسة ${storeResult.inserted_items_count ?? 0} متجه في Qdrant.`,
+      });
     } catch (requestError) {
       setError(requestError.message);
       setStage("error");
@@ -631,55 +998,103 @@ export default function App() {
     }
   }
 
-  async function clearEmbeddingsOnly() {
+  function clearEmbeddingsOnly() {
     if (docActionBusy || busy) return;
-    if (!window.confirm("مسح كل الـ Embeddings من Qdrant مع الإبقاء على الملفات المرفوعة؟")) return;
-    setDocActionBusy(true);
-    setError("");
-    try {
-      await request("/store/" + PROJECT_ID, { method: "DELETE" });
-      await fetchDocuments();
-      setReady(false);
-      setStage("idle");
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setDocActionBusy(false);
-    }
+    setConfirmDialog({
+      tone: "warning",
+      title: "مسح متجهات Qdrant فقط",
+      message: "هل تريد مسح جميع الـ Embeddings من Qdrant؟",
+      details: "ستبقى الملفات المرفوعة والمقاطع النصية محفوظة في MongoDB ويمكنك إعادة فهرستها لاحقًا.",
+      confirmLabel: "تأكيد مسح المتجهات",
+      onConfirm: async () => {
+        setDocActionBusy(true);
+        setError("");
+        setNotice(null);
+        try {
+          await request("/store/" + PROJECT_ID, { method: "DELETE" });
+          await fetchDocuments();
+          setReady(false);
+          setStage("idle");
+          setConfirmDialog(null);
+          setNotice({
+            tone: "warning",
+            title: "تم مسح متجهات البحث من Qdrant",
+            detail: "بقيت الملفات والمقاطع في MongoDB كما هي. اضغط «إعادة فهرسة المستندات» عند الحاجة.",
+          });
+        } catch (requestError) {
+          setError(requestError.message);
+          setConfirmDialog(null);
+        } finally {
+          setDocActionBusy(false);
+        }
+      },
+    });
   }
 
-  async function clearAllDocuments() {
+  function clearAllDocuments() {
     if (docActionBusy || busy) return;
-    if (!window.confirm("حذف كل المستندات والمقاطع والـ Embeddings نهائيًا؟")) return;
-    setDocActionBusy(true);
-    setError("");
-    try {
-      await request("/documents/" + PROJECT_ID, { method: "DELETE" });
-      await fetchDocuments();
-      setReady(false);
-      setStage("idle");
-      setBenchmarkResults({});
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setDocActionBusy(false);
-    }
+    setConfirmDialog({
+      tone: "danger",
+      title: "حذف جميع المستندات والفهرس نهائيًا",
+      message: `هل أنت متأكد من حذف جميع الملفات (${documents.length} ملف) بالكامل؟`,
+      details: `سيتم حذف الملفات من التخزين، ومسح ${totalChunks} مقطع من MongoDB، وحذف ${indexedVectors} متجه من Qdrant نهائيًا.`,
+      confirmLabel: "نعم، احذف الكل نهائيًا",
+      onConfirm: async () => {
+        setDocActionBusy(true);
+        setError("");
+        setNotice(null);
+        try {
+          const result = await request("/documents/" + PROJECT_ID, { method: "DELETE" });
+          await fetchDocuments();
+          setReady(false);
+          setStage("idle");
+          setBenchmarkResults({});
+          setConfirmDialog(null);
+          setNotice({
+            tone: "success",
+            title: "تم مسح كل المستندات من قاعدة البيانات والفهرس",
+            detail: `تم حذف ${result.deleted_assets ?? 0} ملف و${result.deleted_chunks ?? 0} مقطع من MongoDB وحذف فهرس Qdrant بالكامل.`,
+          });
+        } catch (requestError) {
+          setError(requestError.message);
+          setConfirmDialog(null);
+        } finally {
+          setDocActionBusy(false);
+        }
+      },
+    });
   }
 
-  async function deleteSingleDocument(doc) {
+  function deleteSingleDocument(doc) {
     if (docActionBusy || busy) return;
-    if (!window.confirm(`حذف «${doc.name}» وتحديث الفهرس؟`)) return;
-    setDocActionBusy(true);
-    setError("");
-    try {
-      await request("/documents/" + PROJECT_ID + "/" + doc.id, { method: "DELETE" });
-      await fetchDocuments();
-      setBenchmarkResults({});
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setDocActionBusy(false);
-    }
+    setConfirmDialog({
+      tone: "danger",
+      title: "تأكيد حذف المستند",
+      message: `هل تريد حذف «${doc.name}» نهائيًا؟`,
+      details: `سيتم حذف الملف من التخزين، وإزالة ${doc.chunks_count ?? 0} مقطع من MongoDB، وتحديث متجهات Qdrant للمستندات المتبقية.`,
+      confirmLabel: "تأكيد الحذف",
+      onConfirm: async () => {
+        setDocActionBusy(true);
+        setError("");
+        setNotice(null);
+        try {
+          const result = await request("/documents/" + PROJECT_ID + "/" + doc.id, { method: "DELETE" });
+          await fetchDocuments();
+          setBenchmarkResults({});
+          setConfirmDialog(null);
+          setNotice({
+            tone: "success",
+            title: `تم حذف «${doc.name}» من قاعدة البيانات`,
+            detail: `تم حذف الملف و${result.deleted_chunks ?? 0} مقطع من MongoDB، والفهرس الحالي يحتوي على ${result.indexed_vectors ?? 0} متجه في Qdrant.`,
+          });
+        } catch (requestError) {
+          setError(requestError.message);
+          setConfirmDialog(null);
+        } finally {
+          setDocActionBusy(false);
+        }
+      },
+    });
   }
 
   function handleFileChange(event) {
@@ -759,8 +1174,17 @@ export default function App() {
   }
 
   function resetBenchmark() {
-    if (!window.confirm("تمسح كل نتائج التقييم المحفوظة على هذا المتصفح؟")) return;
-    setBenchmarkResults({});
+    setConfirmDialog({
+      tone: "warning",
+      title: "مسح نتائج التقييم",
+      message: "هل تريد مسح جميع نتائج التقييم اليدوي المحفوظة على هذا المتصفح؟",
+      details: "لن يتأثر أي ملف أو فهرس في قاعدة البيانات؛ سيتم مسح درجات التقييم المحلية فقط.",
+      confirmLabel: "مسح النتائج",
+      onConfirm: () => {
+        setBenchmarkResults({});
+        setConfirmDialog(null);
+      },
+    });
   }
 
   function startNewChat() {
@@ -917,6 +1341,8 @@ export default function App() {
                 ready={ready}
                 busy={busy}
                 docActionBusy={docActionBusy}
+                notice={notice}
+                onDismissNotice={() => setNotice(null)}
                 onReindex={reindexDocuments}
                 onClearEmbeddings={clearEmbeddingsOnly}
                 onClearAllDocuments={clearAllDocuments}
@@ -940,6 +1366,11 @@ export default function App() {
       </main>
 
       <footer className="app-footer"><div><img src="/teckman-logo.png" alt="" /><span>مساعد معرفة تجريبي مبني على الاسترجاع المعزز بالتوليد</span></div><span>المحتوى والأسعار والتوافر تخضع للتحقق من مصادر الشركة</span></footer>
+      <ConfirmDialog
+        dialog={confirmDialog}
+        busy={docActionBusy}
+        onCancel={() => setConfirmDialog(null)}
+      />
     </div>
   );
 }

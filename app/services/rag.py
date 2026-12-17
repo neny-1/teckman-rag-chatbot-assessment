@@ -140,13 +140,15 @@ class RAGService:
         conversation_history: list = None,
     )->str:
         search_query = self._contextualize_query(query=query, conversation_history=conversation_history)
+        search_limit = max(limit * 6, 30)
         retrieved_documents = self.retrieval_service.search(
             project=project,
             query=search_query,
-            limit=limit,
+            limit=search_limit,
         )
         return self.answering_service.answer(
             query=query,
             retrieved_documents=retrieved_documents,
             conversation_history=conversation_history,
+            max_documents=limit,
         )

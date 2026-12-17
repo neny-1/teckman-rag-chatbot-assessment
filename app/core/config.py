@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     FILE_ALLOWED_TYPE: List[str] = ["application/pdf", "text/plain"]
     FILE_MAX_SIZE: int = 20
     FILE_DEFAULT_CHUNK_SIZE: int = 1024 * 1024
+
+    INGESTION_UNICODE_NORMALIZATION: Optional[str] = "NFKC"
+    INGESTION_STRIP_PATTERN: Optional[str] = r"(?:\[\d{1,3}\]|\]\d{1,3}\[)+"
+    INGESTION_URL_PATTERN: Optional[str] = r"https?://[^\s<>\"'،؛\)\]]+"
+    INGESTION_REGEX_REPLACEMENTS: List[List[str]] = [[r"ا([أإآ])ل", r"ال\1"]]
+    INGESTION_TEXT_REPLACEMENTS: Dict[str, str] = {"اال": "الا", "عمالء": "عملاء"}
 
     MONGODB_URL: str = "mongodb://localhost:27017"
     MONGODB_DATABASE: str = "teckman_rag_chatbot"
@@ -38,8 +44,8 @@ class Settings(BaseSettings):
 
     INPUT_DEFAULT_MAX_CHARACTERS: int = 8000
     GENERATION_DEFAULT_OUTPUT_TOKENS: int = 700
-    GENERATION_DEFAULT_TEMPERATURE: float = 0.1
-    RAG_MIN_RELEVANCE_SCORE: float = 0.25
+    GENERATION_DEFAULT_TEMPERATURE: float = 0.30
+    RAG_MIN_RELEVANCE_SCORE: float = 0.30
 
     VECTOR_DB_BACKEND: str = "QDRANT"
     VECTOR_DB_PATH: str = "qdrant_db"

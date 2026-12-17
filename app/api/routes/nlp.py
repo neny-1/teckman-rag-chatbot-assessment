@@ -167,11 +167,15 @@ async def answer_project(
         source = source_path.replace("\\", "/").rsplit("/", 1)[-1]
         raw_page = metadata.get("page")
         page = int(raw_page) + 1 if raw_page is not None else None
+        raw_excerpt = " ".join((doc.text or "").split())
+        excerpt = raw_excerpt[:240] + ("..." if len(raw_excerpt) > 240 else "")
         documents_info.append({
             "label": f"S{index}",
             "source": source,
             "page": page,
             "score": round(float(doc.score), 4),
+            "urls": metadata.get("urls") or [],
+            "excerpt": excerpt,
         })
     
     return JSONResponse(
