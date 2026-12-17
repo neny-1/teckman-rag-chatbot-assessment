@@ -6,3 +6,4 @@ class DataBaseEnum(Enum):
     COLLECTION_CHUNK_NAME="chunks"
     COLLECTION_ASSET_NAME = "assets"
     COLLECTION_USAGE_NAME = "llm_usage"
+    COLLECTION_CONVERSATION_NAME = "conversations"

@@ -11,6 +11,7 @@ from openai import OpenAIError
 
 from app.api.routes import base, data, monitoring, nlp
 from app.core.config import Settings, get_settings
+from app.integrations.telegram import TelegramPollingBot
 from app.prompts.template_parser import TemplateParser
 from app.providers.llm.factory import LLMProviderFactory
 from app.providers.vector_db.factory import VectorDBProviderFactory
@@ -24,6 +25,7 @@ async def lifespan(application: FastAPI):
     settings: Settings = get_settings()
     mongo_conn = AsyncIOMotorClient(settings.MONGODB_URL)
     vectordb_client = None
+    telegram_bot = None
     try:
         db_client = mongo_conn[settings.MONGODB_DATABASE]
         llm_provider_factory = LLMProviderFactory(settings)
@@ -59,8 +61,26 @@ async def lifespan(application: FastAPI):
         application.state.vectordb_client = vectordb_client
         application.state.template_parser = template_parser
 
+        telegram_token = (settings.TELEGRAM_BOT_TOKEN or "").strip()
+        if telegram_token:
+            telegram_bot = TelegramPollingBot(
+                token=telegram_token,
+                project_id=settings.TELEGRAM_PROJECT_ID,
+                polling_timeout=settings.TELEGRAM_POLLING_TIMEOUT_SECONDS,
+                db_client=db_client,
+                generation_client=generation_client,
+                embedding_client=embedding_client,
+                vectordb_client=vectordb_client,
+                template_parser=template_parser,
+                history_limit=settings.CHAT_HISTORY_MAX_MESSAGES,
+            )
+            await telegram_bot.start()
+            application.state.telegram_bot = telegram_bot
+
         yield
     finally:
+        if telegram_bot is not None:
+            await telegram_bot.stop()
         mongo_conn.close()
         if vectordb_client is not None:
             vectordb_client.disconnect()

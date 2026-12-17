@@ -7,6 +7,8 @@ const MAX_CHAT_HISTORY_REQUEST_MESSAGES = 24;
 const RESULTS_KEY = "teckman-rag-benchmark-v1";
 const CONVERSATIONS_KEY = "teckman-rag-conversations-v1";
 const ACTIVE_CONVERSATION_KEY = "teckman-rag-active-conversation-v1";
+const ACTIVE_TAB_KEY = "teckman-rag-active-tab-v1";
+const VALID_TABS = new Set(["chat", "evaluation", "admin"]);
 
 async function request(path, options = {}) {
   let response;
@@ -65,6 +67,15 @@ function readActiveConversationId(conversations) {
     // Ignore storage read failure.
   }
   return conversations[0]?.id || "";
+}
+
+function readSavedTab() {
+  try {
+    const saved = localStorage.getItem(ACTIVE_TAB_KEY);
+    return VALID_TABS.has(saved) ? saved : "chat";
+  } catch {
+    return "chat";
+  }
 }
 
 function formatSize(bytes = 0) {
@@ -719,10 +730,15 @@ function DocumentsView({
   const titleById = new Map(conversations.map((chat) => [chat.id, chat.title]));
   const displayRows = [...(usageData?.conversations || []).filter((row) => row.questions > 0 || row.total_tokens > 0).map((row) => ({ ...row, usage_type: "chat" })), ...(usageData?.evaluations || []).map((row) => ({ ...row, usage_type: "evaluation" }))]
     .map((row) => {
-      if (row.usage_type === "chat") return { ...row, title: row.title || titleById.get(row.conversation_id) || "محادثة محفوظة" };
+      if (row.usage_type === "chat") {
+        const channel = row.channel || (String(row.conversation_id || "").startsWith("telegram-") ? "telegram" : "web");
+        const title = row.conversation_title || row.title || titleById.get(row.conversation_id)
+          || (channel === "telegram" ? "مستخدم Telegram" : "محادثة محفوظة");
+        return { ...row, channel, title };
+      }
       const caseId = String(row.conversation_id || "").replace(/^evaluation-/, "");
       const testCase = benchmarkCases.find((item) => item.id === caseId);
-      return { ...row, title: row.title || (testCase ? `تقييم: ${testCase.question}` : "حالة تقييم") };
+      return { ...row, channel: row.channel || "web", title: row.title || (testCase ? `تقييم: ${testCase.question}` : "حالة تقييم") };
     })
     .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   return (
@@ -871,8 +887,8 @@ function DocumentsView({
       </div>
       <div className="work-card usage-records-panel">
         <div className="documents-toolbar"><div><strong>استخدام النموذج حسب المحادثة</strong><small>عدد الأسئلة والرموز التي أبلغ عنها مزوّد النموذج لكل سجل.</small></div></div>
-        {displayRows.length ? <div className="usage-table-wrap"><table className="usage-table"><thead><tr><th>النوع</th><th>المحادثة أو السؤال</th><th>الأسئلة</th><th>مدخلات (Tokens)</th><th>مخرجات (Tokens)</th><th>الإجمالي (Tokens)</th><th>آخر نشاط</th></tr></thead><tbody>{displayRows.map((row) => <tr key={`${row.usage_type}-${row.conversation_id}`}><td><span className={row.usage_type === "chat" ? "usage-type chat" : "usage-type evaluation"}>{row.usage_type === "chat" ? "محادثة" : "تقييم"}</span></td><td><div className="usage-row-title">{row.title}<small dir="ltr" className="usage-id">{row.conversation_id}</small></div></td><td>{formatTokens(row.questions)}</td><td>{formatTokens(row.prompt_tokens)}</td><td>{formatTokens(row.completion_tokens)}</td><td><strong>{formatTokens(row.total_tokens)}</strong></td><td>{formatShortTime(row.updated_at)}</td></tr>)}</tbody></table></div> : <div className="documents-empty"><strong>لا يوجد استخدام مسجل بعد</strong><p>ستظهر البيانات هنا بعد تشغيل المحادثة أو حالات التقييم.</p></div>}
-        <div className="usage-records-foot">سجل الرموز لا يخزن نص المحادثة. سجل المحادثة الحالي محفوظ محليًا في المتصفح.</div>
+        {displayRows.length ? <div className="usage-table-wrap"><table className="usage-table"><thead><tr><th>النوع</th><th>القناة</th><th>المحادثة أو السؤال</th><th>الأسئلة</th><th>مدخلات (Tokens)</th><th>مخرجات (Tokens)</th><th>الإجمالي (Tokens)</th><th>آخر نشاط</th></tr></thead><tbody>{displayRows.map((row) => <tr key={`${row.usage_type}-${row.conversation_id}`}><td><span className={row.usage_type === "chat" ? "usage-type chat" : "usage-type evaluation"}>{row.usage_type === "chat" ? "محادثة" : "تقييم"}</span></td><td><span className={`channel-badge ${row.channel === "telegram" ? "telegram" : "web"}`}>{row.channel === "telegram" ? <><span aria-hidden="true">➤</span> Telegram</> : "الموقع"}</span></td><td><div className="usage-row-title">{row.title}<small dir="ltr" className="usage-id">{row.conversation_id}</small></div></td><td>{formatTokens(row.questions)}</td><td>{formatTokens(row.prompt_tokens)}</td><td>{formatTokens(row.completion_tokens)}</td><td><strong>{formatTokens(row.total_tokens)}</strong></td><td>{formatShortTime(row.updated_at)}</td></tr>)}</tbody></table></div> : <div className="documents-empty"><strong>لا يوجد استخدام مسجل بعد</strong><p>ستظهر البيانات هنا بعد تشغيل المحادثة أو حالات التقييم.</p></div>}
+        <div className="usage-records-foot">سجل الاستخدام لا يخزن نص المحادثة. محادثات الموقع محفوظة في المتصفح، وسياق محادثات Telegram الحديث محفوظ في MongoDB.</div>
       </div>
     </section>
   );
@@ -1000,7 +1016,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null);
-  const [tab, setTab] = useState("chat");
+  const [tab, setTab] = useState(readSavedTab);
   const [draft, setDraft] = useState("");
   const [conversations, setConversations] = useState(initialConversations);
   const [activeChatId, setActiveChatId] = useState(() => readActiveConversationId(initialConversations));
@@ -1012,6 +1028,14 @@ export default function App() {
   const [runningCaseId, setRunningCaseId] = useState("");
   const fileInput = useRef(null);
   const conversationRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_TAB_KEY, tab);
+    } catch {
+      // Keep navigation usable if browser storage is unavailable.
+    }
+  }, [tab]);
 
   const activeChat = useMemo(
     () => conversations.find((item) => item.id === activeChatId) || conversations[0],

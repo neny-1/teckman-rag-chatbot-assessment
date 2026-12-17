@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Teckman AI bot avatar</title>
+  <desc id="desc">A navy and orange Teckman-inspired chat avatar with a T mark and AI badge.</desc>
+  <rect width="512" height="512" fill="#101d3a"/>
+  <circle cx="256" cy="256" r="218" fill="#1c3156" stroke="#314466" stroke-width="2"/>
+  <circle cx="256" cy="256" r="197" fill="none" stroke="#34486b" stroke-width="2"/>
+  <g fill="#8b9ebd">
+    <circle cx="94" cy="106" r="4"/><circle cx="121" cy="106" r="3"/><circle cx="148" cy="106" r="2"/>
+    <circle cx="94" cy="133" r="3"/><circle cx="121" cy="133" r="2"/>
+  </g>
+  <path d="M154 115h204a43 43 0 0 1 43 43v144a43 43 0 0 1-43 43H218l-71 36 27-55h-20a43 43 0 0 1-43-43V158a43 43 0 0 1 43-43Z" fill="#fafbfd"/>
+  <rect x="188" y="163" width="136" height="40" rx="7" fill="#101d3a"/>
+  <rect x="234" y="197" width="44" height="106" rx="6" fill="#101d3a"/>
+  <path d="M262 207h36l-44 61h-36Z" fill="#e97935"/>
+  <circle cx="369" cy="336" r="45" fill="#e97935" stroke="#fafbfd" stroke-width="5"/>
+  <text x="369" y="345" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#fff">AI</text>
+  <text x="256" y="426" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" letter-spacing=".8" fill="#fff">TECKMAN</text>
+</svg>

@@ -10,6 +10,8 @@ class UsageRecord(BaseModel):
     project_id: str = Field(..., min_length=1, max_length=120)
     conversation_id: str = Field(..., min_length=1, max_length=140)
     usage_type: Literal["chat", "evaluation"] = "chat"
+    channel: Literal["web", "telegram"] = "web"
+    conversation_title: Optional[str] = Field(default=None, max_length=160)
     questions: int = Field(default=0, ge=0)
     prompt_tokens: int = Field(default=0, ge=0)
     completion_tokens: int = Field(default=0, ge=0)

@@ -3,6 +3,10 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // Avoid native realpath failures seen when this workspace is built from G: on Windows.
+    preserveSymlinks: true,
+  },
   server: {
     proxy: {
       "/api": {

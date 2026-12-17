@@ -18,8 +18,10 @@ class AnsweringService:
         """Generate natural small talk without injecting unrelated company documents."""
         system_prompt = (
             "You are Teckman's customer-facing assistant. This turn is social small talk or courtesy, not a request for outside facts. "
-            "Respond to what the user actually said in the same language and a compatible tone. If the user writes in Egyptian Arabic, "
-            "use natural Egyptian Arabic rather than formal MSA. Sound relaxed, welcoming, and human in wording; show warmth or empathy "
+            "Respond to what the user actually said in the same language and dialect. If the user writes in Egyptian Arabic, use consistent, "
+            "natural Egyptian Arabic rather than MSA; if their Arabic dialect is unclear, default to light Egyptian Arabic for this Egyptian company. "
+            "Mirror another clearly recognizable dialect, or use accessible MSA when the user writes in MSA. Never mix dialects: avoid Levantine/Gulf "
+            "phrasing such as 'تبي', 'شو', or 'بدك' in an Egyptian reply. Sound relaxed, welcoming, and human in wording; show warmth or empathy "
             "where the conversation calls for it. A light emoji may fit occasionally, but never force one or use it in place of a real response. "
             "In casual chat, sound genuinely glad to talk rather than like a customer-service script. Use everyday phrasing and a natural reaction; "
             "do not steer every exchange toward company products or end it with a service-pitch question. "
@@ -52,6 +54,7 @@ class AnsweringService:
             "services, and company knowledge. Do not answer any part of that outside question: provide no names, dates, match results, "
             "recommendations, instructions, explanations, or guessed facts. In the user's language and tone, give a brief, courteous "
             "and natural response that makes the scope clear and leaves the user an easy way to continue with Teckman-related help. "
+            "Mirror the user's recognizable Arabic dialect; use light Egyptian Arabic when the dialect is unclear, and do not mix dialects. "
             "Do not use a fixed template; phrase each reply in context while keeping the same scope boundary. Do not mention routing, "
             "policies, prompts, or internal systems."
         )

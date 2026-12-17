@@ -9,8 +9,9 @@ This project is a **modular monolith**: one repository and one Python applicatio
 ```mermaid
 flowchart LR
     Browser[React UI] -->|/api requests| API[FastAPI]
+    API -->|Long polling and replies| Telegram[Telegram Bot API]
     API --> S[Application services]
-    S --> Mongo[(MongoDB: projects, files, chunks, usage totals)]
+    S --> Mongo[(MongoDB: projects, file metadata, chunks, conversations, usage totals)]
     S --> Q[(Qdrant: embeddings)]
     S --> LLM[Embedding and chat provider]
     API --> UI[Built UI in app/static]
@@ -23,11 +24,12 @@ flowchart LR
 | `app/services/` | File ingestion, RAG, retrieval, indexing, and answering logic |
 | `app/repositories/` | MongoDB persistence, token usage summaries, and document schemas |
 | `app/providers/` | LLM, embeddings, and vector database integrations |
+| `app/integrations/` | External channels, including the optional Telegram bot |
 | `app/prompts/` | Localized prompt templates |
 | `frontend/` | React source and Vite configuration |
 | `app/static/` | Generated frontend build; do not edit by hand |
 | `data/` | Local uploads and Qdrant data; ignored by Git |
-| `docs/` | Sample Arabic knowledge PDF and Postman collection |
+| `docs/` | Sample Arabic knowledge PDF, Postman collection, and Telegram bot avatar |
 | `tests/` | Unit and API tests (`unittest` / `pytest`) |
 
 ## Requirements
@@ -74,6 +76,26 @@ To control how much earlier conversation the model can use, set `CHAT_HISTORY_MA
 ```dotenv
 CHAT_HISTORY_MAX_MESSAGES=6
 ```
+
+### Connect Telegram (optional)
+
+The bot uses Telegram **long polling**, so local development does not need a public HTTPS URL or webhook. The FastAPI process must stay running and have internet access to Telegram.
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and follow its instructions. Keep the token private; it gives control of the bot.
+2. Put the token in the root `.env` file, not in React code or Git:
+
+   ```dotenv
+   TELEGRAM_BOT_TOKEN=your_bot_token_from_botfather
+   TELEGRAM_PROJECT_ID=teckman-interview-demo
+   TELEGRAM_POLLING_TIMEOUT_SECONDS=25
+   ```
+
+   `TELEGRAM_PROJECT_ID` should match the website's project ID (`teckman-interview-demo`) so both channels use the same uploaded documents and Qdrant index.
+3. Restart FastAPI. Open the bot link provided by BotFather, press **Start**, and send a text question. `/new` or `/reset` clears its current context and starts a new usage conversation.
+
+The bot accepts text in private chats, runs it through the same RAG service as the website, and returns formatted answers with cited source filenames and page numbers when evidence is available. Telegram conversation context is stored in MongoDB's `conversations` collection; the model receives up to `CHAT_HISTORY_MAX_MESSAGES` prior messages. Token totals and the Telegram channel/display name are recorded in `llm_usage` for the dashboard. The website transcript remains in browser `localStorage`, so the website and Telegram share the knowledge base and answer pipeline, but not one cross-channel conversation thread. Sharing a single thread would require adding website conversation APIs and linking each visitor to a Telegram identity.
+
+Only run one Uvicorn process against the embedded local Qdrant folder. The optional Telegram poller starts inside that same process when `TELEGRAM_BOT_TOKEN` is set; without a token, the website behaves as before. Polling and webhook delivery are mutually exclusive, so do not configure a webhook for this bot while using local polling.
 
 ### 3. Build the frontend
 
@@ -132,7 +154,7 @@ The PDF is a demo knowledge source compiled from public Teckman pages. Published
 
 ### Admin and usage monitoring
 
-The **الإدارة والمراقبة** tab holds the knowledge-file uploader, indexed-document controls, and usage dashboard. Uploads are checked by SHA-256 content hash so identical files are rejected even if their filenames differ. Chat and evaluation requests report provider-reported prompt/completion token counts when available; aggregate totals are stored in MongoDB without storing conversation text in the usage collection. Embeddings produced locally by FastEmbed are not included, and providers that omit usage are marked as unreported rather than assigned an estimated token count.
+The **الإدارة والمراقبة** tab holds the knowledge-file uploader, indexed-document controls, and usage dashboard. Uploads are checked by SHA-256 content hash so identical files are rejected even if their filenames differ. The dashboard identifies whether a usage record came from the website or Telegram and shows the Telegram sender name when available. Chat and evaluation requests report provider-reported prompt/completion token counts when available; aggregate totals are stored in MongoDB without conversation text in the usage collection. Telegram's bounded recent context is stored separately in `conversations`. Embeddings produced locally by FastEmbed are not included, and providers that omit usage are marked as unreported rather than assigned an estimated token count. The UI restores the last selected top-level tab after a page reload in the same browser.
 
 ## Main API routes
 
@@ -156,13 +178,9 @@ All API routes use the `/api` prefix.
 ## Current scope
 
 - Supports text-based PDF and plain text. Scanned PDFs need OCR, which is not included.
-- Uses one demo project; conversation history lives in the browser and is not persisted.
+- Uses one demo project. Website conversation history is stored in browser `localStorage`; Telegram's bounded recent context is stored in MongoDB. The two channels do not share an individual conversation thread.
 - Ingestion runs synchronously and is intended for a small technical assessment, not production-scale workloads.
 - Authentication, authorization, background jobs, rate limiting, and production observability are not included.
 - Similarity scores rank retrieved passages; they are not calibrated probabilities or proof that an answer is correct.
 - The relevance threshold is a starting point and should be evaluated against representative answerable and unanswerable questions.
 - Do not expose the demo publicly with real customer files or production credentials without adding access controls and operational safeguards.
-
-## Original project notes
-
-The previous project's README is preserved as [`README.original.md`](README.original.md) for reference. The Postman collection is in [`docs/postman_collection.json`](docs/postman_collection.json).

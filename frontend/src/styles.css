@@ -602,6 +602,10 @@ a { color: inherit; }
 .usage-type { display: inline-flex; padding: 4px 8px; border-radius: 18px; font-size: 10px; }
 .usage-type.chat { color: #314f7d; background: #edf3fb; }
 .usage-type.evaluation { color: #a45526; background: #fff2e7; }
+.channel-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 18px; font-size: 10px; font-weight: 700; }
+.channel-badge.web { color: #43536b; background: #f0f2f5; }
+.channel-badge.telegram { color: #1778b7; background: #eaf5fc; }
+.channel-badge.telegram span { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #d4ebf9; font-size: 9px; }
 .usage-records-foot { padding-top: 11px; color: #8a95a4; font-size: 10px; }
 .usage-badge { display: inline-flex; width: fit-content; margin-top: 7px; padding: 5px 9px; border-radius: 16px; color: #63738a; background: #f1f4f7; font-size: 11px; }
 .usage-badge.unavailable { color: #8e6845; background: #fff5e8; }

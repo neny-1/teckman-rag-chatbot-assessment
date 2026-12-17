@@ -24,6 +24,8 @@ class UsageRepository(MongoRepository):
         conversation_id: str,
         usage_type: str,
         usage: dict,
+        channel: str = "web",
+        conversation_title: str | None = None,
     ) -> None:
         await self.init_collection()
         now = datetime.now(timezone.utc)
@@ -32,6 +34,15 @@ class UsageRepository(MongoRepository):
         total_tokens = max(0, int(usage.get("total_tokens") or (prompt_tokens + completion_tokens)))
         reported_calls = max(0, int(usage.get("reported_calls") or 0))
         unreported_calls = max(0, int(usage.get("unreported_calls") or 0))
+
+        update_fields = {
+            "updated_at": now,
+            "model": usage.get("model"),
+            "provider": usage.get("provider"),
+            "channel": channel,
+        }
+        if conversation_title:
+            update_fields["conversation_title"] = conversation_title[:160]
 
         await self.collection.update_one(
             {
@@ -46,11 +57,7 @@ class UsageRepository(MongoRepository):
                     "usage_type": usage_type,
                     "created_at": now,
                 },
-                "$set": {
-                    "updated_at": now,
-                    "model": usage.get("model"),
-                    "provider": usage.get("provider"),
-                },
+                "$set": update_fields,
                 "$inc": {
                     "questions": 1,
                     "prompt_tokens": prompt_tokens,
@@ -71,6 +78,8 @@ class UsageRepository(MongoRepository):
             serialized.append({
                 "conversation_id": record.get("conversation_id", ""),
                 "usage_type": record.get("usage_type", "chat"),
+                "channel": record.get("channel", "web"),
+                "conversation_title": record.get("conversation_title"),
                 "questions": int(record.get("questions", 0)),
                 "prompt_tokens": int(record.get("prompt_tokens", 0)),
                 "completion_tokens": int(record.get("completion_tokens", 0)),

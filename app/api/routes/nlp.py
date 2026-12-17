@@ -203,6 +203,7 @@ async def answer_project(
                 conversation_id=search_request.conversation_id,
                 usage_type=search_request.usage_type,
                 usage=usage,
+                channel="web",
             )
         except Exception:
             # Metrics are best effort and must not turn a valid answer into an error.

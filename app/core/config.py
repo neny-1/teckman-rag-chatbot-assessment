@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     MONGODB_URL: str = "mongodb://localhost:27017"
     MONGODB_DATABASE: str = "teckman_rag_chatbot"
 
+    # Optional Telegram integration; long polling works for local development.
+    TELEGRAM_BOT_TOKEN: Optional[str] = None
+    TELEGRAM_PROJECT_ID: str = "teckman-interview-demo"
+    TELEGRAM_POLLING_TIMEOUT_SECONDS: int = Field(default=25, ge=1, le=50)
+
     OPENAI_API_KEY: Optional[str] = None
     OPENAI_API_URL: Optional[str] = None
     GENERATION_API_KEY: Optional[str] = None
