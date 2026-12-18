@@ -1,58 +1,429 @@
 {
-	"info": {
-		"_postman_id": "df7040c9-b43c-424b-8bad-15b2e021a45d",
-		"name": "mini-rag-app",
-		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-		"_exporter_id": "38753491"
-	},
-	"item": [
-		{
-			"name": "wecome",
-			"request": {
-				"method": "GET",
-				"header": [],
-				"url": {
-					"raw": "{{api}}/api/v1/",
-					"host": [
-						"{{api}}"
-					],
-					"path": [
-						"api",
-						"v1",
-						""
-					]
-				}
-			},
-			"response": []
-		}
-	],
-	"event": [
-		{
-			"listen": "prerequest",
-			"script": {
-				"type": "text/javascript",
-				"packages": {},
-				"exec": [
-					""
-				]
-			}
-		},
-		{
-			"listen": "test",
-			"script": {
-				"type": "text/javascript",
-				"packages": {},
-				"exec": [
-					""
-				]
-			}
-		}
-	],
-	"variable": [
-		{
-			"key": "api",
-			"value": "http://127.0.0.1:8000",
-			"type": "string"
-		}
-	]
+  "info": {
+    "_postman_id": "6451d917-47bf-46f4-b6e7-6be224ab21e1",
+    "name": "Teckman RAG Chatbot API",
+    "description": "Postman requests for the current FastAPI application. Import this collection, set baseUrl and projectId if needed, upload a PDF/TXT, process and index it, then try semantic search, grounded answers, follow-ups, monitoring, and cleanup. No API key is sent from Postman; the server uses its configured provider credentials.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1 - Service",
+      "description": "Basic connectivity and service information.",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Returns the configured application name and version.",
+            "url": {
+              "raw": "{{baseUrl}}/api/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2 - Knowledge ingestion and indexing",
+      "description": "Run in order: upload, process, index, then list documents. The upload request can return HTTP 409 when the same file content is already present; this is an expected duplicate result, not an application crash.",
+      "item": [
+        {
+          "name": "Upload knowledge file",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "description": "Choose a PDF or TXT file in the form-data file field. A new upload returns HTTP 200. A matching SHA-256 already in this project returns HTTP 409 with signal=duplicate_file and the existing document name; no second copy is stored.",
+            "url": {
+              "raw": "{{baseUrl}}/api/upload/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "upload",
+                "{{projectId}}"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Process stored files into chunks",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Extracts text from every uploaded file, normalizes it, splits it into overlapping chunks, and stores chunks and source/page metadata in MongoDB. Set file_id to a returned file_id to process one file; leave it null to process all files. do_reset=true replaces the project's stored chunks before processing.",
+            "url": {
+              "raw": "{{baseUrl}}/api/process/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "process",
+                "{{projectId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_id\": null,\n  \"chunk_size\": 450,\n  \"overlap_size\": 80,\n  \"do_reset\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Index chunks in Qdrant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Creates embeddings for stored chunks and writes vectors plus source metadata to Qdrant. do_reset=1 refreshes the project's vector collection.",
+            "url": {
+              "raw": "{{baseUrl}}/api/store/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "store",
+                "{{projectId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"do_reset\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List documents and index status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Lists document IDs, chunk counts, total chunks, indexed vector count, and readiness. Copy a document's id from this response into the collection variable assetId before using Delete one document.",
+            "url": {
+              "raw": "{{baseUrl}}/api/documents/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{projectId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete one document (destructive)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "Deletes the selected file and its chunks, then refreshes the remaining Qdrant index. Set the assetId collection variable to the document id from List documents.",
+            "url": {
+              "raw": "{{baseUrl}}/api/documents/{{projectId}}/{{assetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{projectId}}",
+                "{{assetId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete all project knowledge (destructive)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "Permanently removes every uploaded file, MongoDB chunk, and Qdrant vector for this project.",
+            "url": {
+              "raw": "{{baseUrl}}/api/documents/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "documents",
+                "{{projectId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3 - RAG and chat",
+      "description": "Search retrieved passages or ask the shared RAG answer service. The answer endpoint accepts recent history explicitly; the HTTP endpoint itself is stateless.",
+      "item": [
+        {
+          "name": "Semantic search",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Returns the top semantically retrieved chunks and their metadata without generating an answer. Requires an indexed Qdrant collection.",
+            "url": {
+              "raw": "{{baseUrl}}/api/search/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "{{projectId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"إيه خدمات ما بعد البيع في تيكمان؟\",\n  \"limit\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ask a company question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Routes the question, retrieves relevant evidence, generates a grounded answer, and returns citations and provider-reported token usage. conversation_id enables usage aggregation in MongoDB.",
+            "url": {
+              "raw": "{{baseUrl}}/api/answer/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "answer",
+                "{{projectId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"إيه خدمات ما بعد البيع في تيكمان؟\",\n  \"limit\": 3,\n  \"conversation_history\": [],\n  \"conversation_id\": \"{{conversationId}}\",\n  \"usage_type\": \"chat\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ask a follow-up with supplied history",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Demonstrates follow-up handling. Replace conversation_history with the actual preceding user and assistant messages when testing another conversation. Only role=user or role=assistant is accepted; maximum 24 messages.",
+            "url": {
+              "raw": "{{baseUrl}}/api/answer/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "answer",
+                "{{projectId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"طيب إيه المعلومات اللي أجهزها عشان أطلب عرض سعر؟\",\n  \"limit\": 3,\n  \"conversation_history\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"هل أسعار المعدات منشورة؟\"\n    },\n    {\n      \"role\": \"assistant\",\n      \"content\": \"لم أجد سعرًا رقميًا منشورًا في المعلومات المتاحة.\"\n    }\n  ],\n  \"conversation_id\": \"{{conversationId}}\",\n  \"usage_type\": \"chat\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ask about information that may be unpublished",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Use this to check that the assistant does not invent commercial values absent from the knowledge source.",
+            "url": {
+              "raw": "{{baseUrl}}/api/answer/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "answer",
+                "{{projectId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"كام سعر JCB 3CX وهل متاحة دلوقتي؟\",\n  \"limit\": 3,\n  \"conversation_history\": [],\n  \"conversation_id\": \"{{conversationId}}\",\n  \"usage_type\": \"chat\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4 - Monitoring and index maintenance",
+      "description": "Usage summaries require MongoDB. Clearing the vector index keeps source files and chunks; re-index afterward to answer questions again.",
+      "item": [
+        {
+          "name": "Get Qdrant collection information",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Returns the vector collection information for this project.",
+            "url": {
+              "raw": "{{baseUrl}}/api/info/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "info",
+                "{{projectId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get token and question usage",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Returns aggregate question and provider-reported input/output token usage recorded for this project.",
+            "url": {
+              "raw": "{{baseUrl}}/api/monitoring/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "monitoring",
+                "{{projectId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Clear Qdrant embeddings only (destructive)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "Removes vector embeddings while retaining uploaded files and MongoDB chunks. Run Index chunks in Qdrant to restore retrieval.",
+            "url": {
+              "raw": "{{baseUrl}}/api/store/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "store",
+                "{{projectId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "projectId",
+      "value": "teckman-interview-demo",
+      "type": "string"
+    },
+    {
+      "key": "assetId",
+      "value": "paste-document-id-here",
+      "type": "string"
+    },
+    {
+      "key": "conversationId",
+      "value": "postman-demo-session",
+      "type": "string"
+    }
+  ]
 }
